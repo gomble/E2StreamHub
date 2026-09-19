@@ -26,6 +26,8 @@ function broadcastLog(level, args) {
   const msg = args.map(a => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
   const payload = JSON.stringify({ epochMs, level, msg });
   for (const res of logClients) {
+    // Drop lines for clients that can't keep up instead of buffering forever.
+    if (res.writableLength > 1_000_000) continue;
     res.write(`data: ${payload}\n\n`);
   }
 }
@@ -1675,6 +1677,57 @@ app.get('/stream', requireAuth, async (req, res) => {
 let fmp4LastSettle = Promise.resolve();
 const activeFmp4Streams = new Map(); // sRef -> ChildProcess
 
+// ffmpeg refuses to start on an unknown option, so only pass the HTTP
+// reconnect flags when this build actually knows them (ffmpeg ≥ 4.3).
+let _httpReconnectArgs = null;
+function detectHttpReconnectArgs() {
+  if (_httpReconnectArgs) return _httpReconnectArgs;
+  _httpReconnectArgs = new Promise(resolve => {
+    const probe = spawn('ffmpeg', ['-hide_banner', '-h', 'protocol=http']);
+    let out = '';
+    probe.stdout.on('data', d => { out += d.toString(); });
+    probe.stderr.on('data', d => { out += d.toString(); });
+    probe.on('error', () => resolve([]));
+    probe.on('close', () => {
+      if (!out.includes('reconnect_on_network_error')) {
+        console.warn('ffmpeg without reconnect_on_network_error — streams will not auto-reconnect server-side');
+        resolve([]);
+        return;
+      }
+      resolve([
+        '-reconnect', '1',
+        '-reconnect_streamed', '1',
+        '-reconnect_on_network_error', '1',
+        '-reconnect_delay_max', '2',
+        '-rw_timeout', '20000000', // 20 s — never hang forever on a dead socket
+      ]);
+    });
+  });
+  return _httpReconnectArgs;
+}
+detectHttpReconnectArgs(); // warm the cache so the first stream isn't delayed
+
+// A glitching transponder makes the h264 decoder emit hundreds of lines per
+// second. Each line is mirrored to every SSE log client, so an unthrottled
+// flood alone can stall the event loop — and with it the stream being piped.
+// Cap the rate and report how many lines were dropped.
+function makeStderrLogger(prefix, maxPerSec = 10) {
+  let windowStart = 0;
+  let count = 0;
+  let suppressed = 0;
+  return (msg) => {
+    const now = Date.now();
+    if (now - windowStart >= 1000) {
+      if (suppressed > 0) console.error(`${prefix}: … ${suppressed} weitere Meldungen unterdrückt`);
+      windowStart = now;
+      count = 0;
+      suppressed = 0;
+    }
+    if (count < maxPerSec) { count++; console.error(`${prefix}: ${msg}`); }
+    else suppressed++;
+  };
+}
+
 app.get('/stream-fmp4', requireAuth, async (req, res) => {
   const sRef = req.query.sRef || '';
   if (!sRef) return res.status(400).json({ error: 'Missing service reference' });
@@ -1741,17 +1794,28 @@ app.get('/stream-fmp4', requireAuth, async (req, res) => {
     return res.status(502).json({ error: 'Failed to resolve stream URL' });
   }
 
+  // +discardcorrupt throws away every TS packet with a continuity error. On a
+  // live DVB feed that also discards the packets carrying SPS/PPS and reference
+  // slices, which turns a single glitch into an endless
+  // "non-existing PPS 0 referenced" / "mmco: unref short failure" cascade the
+  // decoder never recovers from. Keep it for files (where corruption is
+  // permanent), drop it for live (where the next GOP fixes things by itself).
   const ffArgs = [
     '-hide_banner',
     '-loglevel', 'warning',
-    '-fflags', '+genpts+discardcorrupt' + (isRecording ? '' : '+nobuffer'),
+    '-fflags', '+genpts' + (isRecording ? '+discardcorrupt' : '+nobuffer'),
     '-err_detect', 'ignore_err',
     '-max_error_rate', '1.0',
     '-probesize', FFMPEG_PROBESIZE,
     '-analyzeduration', FFMPEG_ANALYZEDURATION,
     '-scan_all_pmts', '1',
   ];
-  if (!isRecording) ffArgs.push('-flags', 'low_delay', '-thread_queue_size', '512');
+  // Survive the receiver briefly dropping the HTTP connection (zapping on the
+  // box, CI descrambler hiccup, Wi-Fi glitch) instead of exiting the process.
+  if (/^https?:/i.test(sourceUrl)) {
+    ffArgs.push(...await detectHttpReconnectArgs());
+  }
+  if (!isRecording) ffArgs.push('-flags', 'low_delay', '-thread_queue_size', '4096');
   ffArgs.push('-i', sourceUrl, '-ignore_unknown');
 
   if (programNum) {
@@ -1801,10 +1865,10 @@ app.get('/stream-fmp4', requireAuth, async (req, res) => {
 
     ff.stdout.pipe(res, { end: false });
 
-    let stderrBuf = '';
+    const logStderr = makeStderrLogger('ffmpeg(fmp4)');
     ff.stderr.on('data', d => {
       const msg = d.toString().trim();
-      if (msg) { stderrBuf += msg + '\n'; console.error(`ffmpeg(fmp4): ${msg}`); }
+      if (msg) logStderr(msg);
     });
 
     const exitCode = await new Promise(resolve => {

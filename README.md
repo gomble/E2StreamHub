@@ -71,6 +71,8 @@ Stream live TV, browse the EPG, manage bouquets, control your receiver, run SSH 
 - **IPTV support** — plays embedded HTTP streams directly from type-5001/5002 service refs
 - Automatic stream mode selection — no manual configuration needed
 - H.264 + AAC re-encoding with `zerolatency` tuning for minimal latency
+- **Self-healing playback** — the player reconnects automatically when the stream drops (receiver zapping, signal glitch, brief network loss) instead of freezing, and skips over gaps caused by transport errors
+- Server-side ffmpeg reconnects to the receiver on transient HTTP errors
 
 ### 📋 Channel Browser
 - Full bouquet & channel list pulled live from your receiver

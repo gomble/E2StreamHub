@@ -13,6 +13,7 @@
   let hlsPlayer = null;     // hls.js player (old-iOS fallback)
   let hlsSessionId = null;
   let fmp4Abort = null;     // AbortController for the primary fMP4 stream
+  let fmp4Generation = 0;   // bumped on every (re)start — stale async work bails out
   let currentSRef = null;
   let currentChannelName = null;
   let epgRefreshTimer = null;
@@ -632,18 +633,33 @@
     return !!(window.MediaSource && MediaSource.isTypeSupported(FMP4_MIME));
   }
 
+  // A live stream must not die just because ffmpeg or the receiver hiccups:
+  // reconnect, and only fall back to mpegts once reconnecting keeps failing.
+  const FMP4_MAX_RECONNECTS = 6;
+
   async function startFmp4Playback(sRef, onFatalFallback) {
     if (!fmp4Supported()) throw new Error('MSE/fMP4 not supported');
+    const gen = ++fmp4Generation;
+    // The first connection is awaited so the caller can fall back if the
+    // browser can't do fMP4 at all. Reconnects run in the background.
+    await openFmp4Session(sRef, gen, 0, onFatalFallback);
+  }
 
+  async function openFmp4Session(sRef, gen, attempt, onFatalFallback) {
     fmp4Abort = new AbortController();
+    const abort = fmp4Abort;
+    const isCurrent = () => gen === fmp4Generation && !abort.signal.aborted;
 
     const ms = new MediaSource();
-    videoEl.src = URL.createObjectURL(ms);
+    const msUrl = URL.createObjectURL(ms);
+    videoEl.src = msUrl;
 
     await new Promise((resolve, reject) => {
       ms.addEventListener('sourceopen', resolve, { once: true });
       ms.addEventListener('error', () => reject(new Error('MediaSource error')), { once: true });
     });
+    URL.revokeObjectURL(msUrl);
+    if (!isCurrent()) return;
 
     let sb;
     try {
@@ -656,12 +672,73 @@
       ? new Promise(r => sb.addEventListener('updateend', r, { once: true }))
       : Promise.resolve();
 
+    // Drop everything older than `keep` seconds behind the playhead.
+    const trim = async (keep) => {
+      if (sb.buffered.length === 0) return;
+      const start = sb.buffered.start(0);
+      const cutoff = Math.max(start, videoEl.currentTime - keep);
+      if (cutoff > start + 1) {
+        try { sb.remove(start, cutoff); } catch { return; }
+        await waitSb();
+      }
+    };
+
+    // Never silently skip a chunk. The fMP4 body is one continuous sequence of
+    // fragments, so a dropped chunk corrupts every fragment after it and the
+    // picture freezes for good. On QuotaExceededError free buffer and retry the
+    // same chunk; anything else ends the session so it can reconnect cleanly.
+    const append = async (chunk) => {
+      for (let i = 0; i < 3; i++) {
+        await waitSb();
+        if (!isCurrent()) return;
+        if (ms.readyState !== 'open') throw new Error('MediaSource closed');
+        try { sb.appendBuffer(chunk); return; }
+        catch (e) {
+          if (e.name !== 'QuotaExceededError') throw e;
+          await trim(i === 0 ? 10 : 3);
+        }
+      }
+      throw new Error('SourceBuffer full');
+    };
+
+    // A discontinuity in the feed leaves a gap in the buffer: the playhead
+    // stops at the end of the old range and never enters the new one, so the
+    // picture freezes although data keeps arriving. Nudge it across the gap.
+    let lastTime = -1;
+    let stalledFor = 0;
+    const watchdog = setInterval(() => {
+      if (!isCurrent()) { clearInterval(watchdog); return; }
+      if (videoEl.paused || videoEl.seeking || sb.buffered.length === 0) {
+        lastTime = videoEl.currentTime; stalledFor = 0; return;
+      }
+      if (videoEl.currentTime > lastTime + 0.05) {
+        lastTime = videoEl.currentTime; stalledFor = 0; return;
+      }
+      if (++stalledFor < 4) return; // 4 s without progress
+
+      let target = null;
+      for (let i = 0; i < sb.buffered.length; i++) {
+        if (sb.buffered.start(i) > videoEl.currentTime + 0.1) { target = sb.buffered.start(i) + 0.1; break; }
+      }
+      const end = sb.buffered.end(sb.buffered.length - 1);
+      if (target === null && end > videoEl.currentTime + 1) target = end - 0.3;
+      if (target !== null) {
+        console.warn(`fMP4 stalled at ${videoEl.currentTime.toFixed(1)}s → jumping to ${target.toFixed(1)}s`);
+        try { videoEl.currentTime = target; } catch {}
+        videoEl.play().catch(() => {});
+      }
+      lastTime = videoEl.currentTime;
+      stalledFor = 0;
+    }, 1000);
+
     // Feed the fMP4 byte stream into the SourceBuffer in background
     let playStarted = false;
+    const startedAt = Date.now();
     (async () => {
+      let reason = 'stream ended';
       try {
         const resp = await fetch(`/stream-fmp4?sRef=${encodeURIComponent(sRef)}`, {
-          signal: fmp4Abort.signal,
+          signal: abort.signal,
         });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
 
@@ -669,23 +746,12 @@
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-
-          await waitSb();
+          if (!isCurrent()) return;
 
           // Keep buffer to ~15 s to avoid QuotaExceededError
-          if (sb.buffered.length > 0 && videoEl.currentTime > 20) {
-            const trimTo = Math.max(sb.buffered.start(0), videoEl.currentTime - 10);
-            if (trimTo > sb.buffered.start(0) + 1) {
-              sb.remove(sb.buffered.start(0), trimTo);
-              await waitSb();
-            }
-          }
+          if (videoEl.currentTime > 20) await trim(10);
 
-          try {
-            sb.appendBuffer(value instanceof Uint8Array ? value.buffer : value);
-          } catch (appendErr) {
-            console.warn('fMP4 appendBuffer:', appendErr.message);
-          }
+          await append(value instanceof Uint8Array ? value.buffer : value);
 
           // Start playback as soon as first data is buffered
           if (!playStarted && sb.buffered.length > 0) {
@@ -694,9 +760,33 @@
           }
         }
       } catch (err) {
-        if (err.name === 'AbortError') return;
-        console.error('fMP4 stream error:', err.message);
+        if (err.name === 'AbortError' || !isCurrent()) return;
+        reason = err.message;
+      } finally {
+        clearInterval(watchdog);
+      }
+
+      if (!isCurrent()) return;
+
+      // A session that ran fine for a while earned a fresh set of retries —
+      // otherwise a handful of glitches spread over hours exhausts the budget.
+      const next = Date.now() - startedAt > 30000 ? 0 : attempt + 1;
+      if (next > FMP4_MAX_RECONNECTS) {
+        console.error(`fMP4 gave up after ${FMP4_MAX_RECONNECTS} reconnects (${reason})`);
         if (onFatalFallback) onFatalFallback();
+        return;
+      }
+
+      const delay = Math.min(1000 * 2 ** next, 8000);
+      console.warn(`fMP4 ${reason} — reconnecting in ${delay}ms (attempt ${next + 1}/${FMP4_MAX_RECONNECTS + 1})`);
+      bufferingSpinner.classList.add('visible');
+      await sleep(delay);
+      if (!isCurrent()) return;
+
+      try {
+        await openFmp4Session(sRef, gen, next, onFatalFallback);
+      } catch (e) {
+        if (isCurrent() && onFatalFallback) onFatalFallback();
       }
     })();
   }
@@ -757,6 +847,8 @@
   }
 
   async function stopCurrentPlayback() {
+    // Bump the generation as well — a pending reconnect only checks this.
+    fmp4Generation++;
     if (fmp4Abort) { fmp4Abort.abort(); fmp4Abort = null; }
     if (player) { try { player.destroy(); } catch {} player = null; }
     if (hlsPlayer) { try { hlsPlayer.destroy(); } catch {} hlsPlayer = null; }
