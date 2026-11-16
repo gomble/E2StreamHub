@@ -404,8 +404,7 @@
           try {
             const data = await apiFetch(`/api/epg?sRef=${encodeURIComponent(svc.servicereference)}`);
             // epg-timeline.js reads from window._epgCache — store there for it to pick up
-            if (!window._epgCache) window._epgCache = {};
-            window._epgCache[svc.servicereference] = data.events || [];
+            setEpgCache(svc.servicereference, data.events || []);
           } catch { /* skip */ }
         }));
         // Small pause between batches to avoid hammering the receiver
@@ -598,31 +597,79 @@
     });
   }
 
+  // ─── EPG cache ────────────────────────────────────────────────────────────
+  // window._epgCache[sRef]   = events (shared with epg-timeline.js)
+  // window._epgCacheTs[sRef] = when they were fetched. Entries expire, so the
+  // channel list / EPG panel don't keep showing programmes that are long over.
+  // Programme changes are handled by re-rendering from the cache every 30 s, so an
+  // entry that still has a current programme can be kept long (low load on the
+  // receiver). Without one (empty / gap / all events over) the receiver may have
+  // newer data, so look again sooner.
+  const EPG_MAX_AGE_MS         = 30 * 60 * 1000;
+  const EPG_GAP_MAX_AGE_MS     =  5 * 60 * 1000;
+  const CHANNEL_NOW_REFRESH_MS = 30 * 1000;
+
+  function setEpgCache(sRef, events) {
+    if (!window._epgCache) window._epgCache = {};
+    if (!window._epgCacheTs) window._epgCacheTs = {};
+    window._epgCache[sRef] = events;
+    window._epgCacheTs[sRef] = Date.now();
+  }
+
+  function epgCacheFresh(sRef) {
+    const events = window._epgCache?.[sRef];
+    const ts = window._epgCacheTs?.[sRef];
+    if (!events || !ts) return false;
+    const maxAge = findCurrentEvent(events) ? EPG_MAX_AGE_MS : EPG_GAP_MAX_AGE_MS;
+    return Date.now() - ts < maxAge;
+  }
+
+  function findCurrentEvent(events, nowSec = Date.now() / 1000) {
+    return events?.find(e => e.begin_timestamp <= nowSec && (e.begin_timestamp + e.duration_sec) > nowSec);
+  }
+
+  // Set (or clear) the "now playing" line under one channel from the cache
+  function renderChannelNow(sRef) {
+    const el = document.getElementById(`cnow-${sanitizeId(sRef)}`);
+    if (!el) return;
+    const current = findCurrentEvent(window._epgCache?.[sRef]);
+    const title = current ? decodeHtml(current.title || '') : '';
+    el.textContent = title;
+    el.title = title;
+  }
+
   async function loadChannelListEpg(services) {
-    // Load EPG for visible channels in background to show "now playing" in list
+    // Fill the "now playing" line under each channel; stale cache entries are re-fetched
     for (const svc of services) {
+      const sRef = svc.servicereference;
+      let fetched = false;
       try {
-        if (!window._epgCache) window._epgCache = {};
-        let events = window._epgCache[svc.servicereference];
-        if (!events) {
-          const data = await apiFetch(`/api/epg?sRef=${encodeURIComponent(svc.servicereference)}`);
-          events = data.events || [];
-          window._epgCache[svc.servicereference] = events;
+        if (!epgCacheFresh(sRef)) {
+          fetched = true;
+          const data = await apiFetch(`/api/epg?sRef=${encodeURIComponent(sRef)}`);
+          setEpgCache(sRef, data.events || []);
         }
-        const now = Date.now() / 1000;
-        const current = events.find(e => e.begin_timestamp <= now && (e.begin_timestamp + e.duration_sec) > now);
-        if (current) {
-          const el = document.getElementById(`cnow-${sanitizeId(svc.servicereference)}`);
-          if (el) {
-            const title = decodeHtml(current.title || '');
-            el.textContent = title;
-            el.title = title;
-          }
-        }
-      } catch { /* skip */ }
-      await sleep(50);
+      } catch { /* keep whatever is cached */ }
+      // One malformed title must not stop the labels of the remaining channels
+      try { renderChannelNow(sRef); } catch { /* skip this channel */ }
+      if (fetched) await sleep(50);
     }
   }
+
+  // The programme under each channel changes while the page stays open, so
+  // re-evaluate it periodically (and as soon as the tab becomes visible again).
+  let channelNowBusy = false;
+  async function refreshChannelListEpg() {
+    if (channelNowBusy || document.hidden) return;
+    const services = [...channelList.querySelectorAll('.channel-item[data-sref]')]
+      .slice(0, 40)
+      .map(el => ({ servicereference: el.dataset.sref }));
+    if (!services.length) return;
+    channelNowBusy = true;
+    try { await loadChannelListEpg(services); } finally { channelNowBusy = false; }
+  }
+  setInterval(refreshChannelListEpg, CHANNEL_NOW_REFRESH_MS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshChannelListEpg(); });
 
   // ─── Primary: Fragmented MP4 via MSE ─────────────────────────────────────
   // Works on all modern browsers including iOS Safari 13+.
@@ -954,31 +1001,42 @@
   }
 
   // ─── EPG Side Panel ───────────────────────────────────────────────────────
-  async function loadEpgPanel(sRef, channelName) {
-    epgContent.innerHTML = '<div class="epg-empty">Loading EPG…</div>';
-    nowPlaying.style.display = 'none';
+  // silent = periodic refresh: no "Loading…" flash, and a stale cache entry falls back to old data on error
+  async function loadEpgPanel(sRef, channelName, { silent = false } = {}) {
+    if (!silent) {
+      epgContent.innerHTML = '<div class="epg-empty">Loading EPG…</div>';
+      nowPlaying.style.display = 'none';
+    }
 
     try {
       let events = window._epgCache?.[sRef];
-      if (!events) {
-        const data = await apiFetch(`/api/epg?sRef=${encodeURIComponent(sRef)}`);
-        events = data.events || [];
-        if (!window._epgCache) window._epgCache = {};
-        window._epgCache[sRef] = events;
+      if (!epgCacheFresh(sRef)) {
+        try {
+          const data = await apiFetch(`/api/epg?sRef=${encodeURIComponent(sRef)}`);
+          events = data.events || [];
+          setEpgCache(sRef, events);
+        } catch (e) {
+          if (!events) throw e;
+        }
+        // User switched channel / started a recording while we were fetching
+        if (currentSRef !== sRef) return;
       }
 
       if (events.length === 0) {
         epgContent.innerHTML = '<div class="epg-empty">No EPG data available</div>';
+        nowPlaying.style.display = 'none';
         return;
       }
 
       const now = Date.now() / 1000;
       epgContent.innerHTML = '';
+      let foundCurrent = false;
 
       events.forEach(evt => {
         const start = evt.begin_timestamp;
         const end = start + evt.duration_sec;
         const isCurrent = start <= now && end > now;
+        if (isCurrent) foundCurrent = true;
         const startDate = new Date(start * 1000);
         const endDate = new Date(end * 1000);
         const timeStr = `${fmtTime(startDate)} – ${fmtTime(endDate)}`;
@@ -1000,6 +1058,7 @@
           setTimeout(() => div.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 100);
         }
       });
+      if (!foundCurrent) nowPlaying.style.display = 'none';
     } catch (e) {
       epgContent.innerHTML = `<div class="epg-empty">Error: ${escHtml(e.message)}</div>`;
     }
@@ -1022,7 +1081,11 @@
 
   function startEpgRefresh(sRef, name) {
     clearInterval(epgRefreshTimer);
-    epgRefreshTimer = setInterval(() => loadEpgPanel(sRef, name), 60000);
+    epgRefreshTimer = setInterval(() => {
+      // Playing something else now (another channel / a recording) — stop refreshing this one
+      if (currentSRef !== sRef) { clearInterval(epgRefreshTimer); return; }
+      loadEpgPanel(sRef, name, { silent: true });
+    }, 60000);
   }
 
   // ─── EPG bouquet select sync ───────────────────────────────────────────────

@@ -88,6 +88,7 @@
               const data = await window._app.apiFetch(`/api/epg?sRef=${encodeURIComponent(sref)}`);
               eventsByRef[sref] = data.events || [];
               cache[sref] = eventsByRef[sref]; // store back
+              (window._epgCacheTs = window._epgCacheTs || {})[sref] = Date.now();
             } catch {
               eventsByRef[sref] = [];
             }
