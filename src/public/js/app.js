@@ -885,7 +885,14 @@
         const resp = await fetch(`/stream-fmp4?sRef=${encodeURIComponent(sRef)}&client=${viewerId}`, {
           signal: abort.signal,
         });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        if (!resp.ok) {
+          // An answer with a code is the server's diagnosis (e.g. the receiver
+          // has no free tuner): reconnecting would not change it.
+          const problem = await resp.json().catch(() => null);
+          const error = new Error(problem && problem.code ? problem.error : `HTTP ${resp.status}`);
+          error.isFinal = Boolean(problem && problem.code);
+          throw error;
+        }
 
         const reader = resp.body.getReader();
         while (true) {
@@ -906,6 +913,7 @@
         }
       } catch (err) {
         if (err.name === 'AbortError' || !isCurrent()) return;
+        if (err.isFinal) { showVideoError(tr(err.message)); return; }
         reason = err.message;
       } finally {
         clearInterval(watchdog);

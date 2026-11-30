@@ -83,6 +83,10 @@
       'Codec nicht unterstützt — dieser Kanal sendet möglicherweise in HEVC/H.265. Installiere die „HEVC-Videoerweiterungen“ aus dem Microsoft Store oder verwende Google Chrome.',
     'Stream unavailable — check that the receiver is on and reachable.':
       'Stream nicht verfügbar — bitte prüfen, ob der Receiver eingeschaltet und erreichbar ist.',
+    'The receiver is not delivering this channel. It may be busy with another channel (another viewer, a recording or live TV), or the channel is not available.':
+      'Der Receiver liefert diesen Kanal nicht. Möglicherweise ist er mit einem anderen Kanal belegt (anderer Zuschauer, Aufnahme oder Live-TV), oder der Kanal ist nicht verfügbar.',
+    'The receiver cannot be reached. Check that it is switched on.':
+      'Der Receiver ist nicht erreichbar. Bitte prüfen, ob er eingeschaltet ist.',
     'Recordings require MSE support (Chrome/Firefox/Edge).':
       'Aufnahmen benötigen MSE-Unterstützung (Chrome/Firefox/Edge).',
 

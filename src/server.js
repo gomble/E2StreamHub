@@ -1699,6 +1699,10 @@ app.get('/stream', requireAuth, async (req, res) => {
 // tuner (IPTV channels need none).
 const { createStreamSlots, viewerKey } = require('./lib/stream-slots');
 const fmp4Slots = createStreamSlots();
+const { probeSource, playerErrorFor } = require('./lib/receiver-probe');
+// A channel switch can fail once or twice while the receiver is still closing
+// the previous stream; only failures after that are worth diagnosing.
+const DIAGNOSE_FROM_ATTEMPT = 2;
 
 // ffmpeg refuses to start on an unknown option, so only pass the HTTP
 // reconnect flags when this build actually knows them (ffmpeg ≥ 4.3).
@@ -1850,6 +1854,8 @@ async function streamFmp4(req, res, sRef, slot) {
   let clientGone = false;
   req.on('close', () => { clientGone = true; });
 
+  const isReceiverSource = !iptvUrl && !isRecording;
+  let deliveredVideo = false;
   const MAX_RETRIES = 4;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     if (clientGone || res.writableEnded) break;
@@ -1865,6 +1871,7 @@ async function streamFmp4(req, res, sRef, slot) {
     slot.attach(ff); // from here on this viewer's next request can stop it
 
     ff.stdout.pipe(res, { end: false });
+    ff.stdout.once('data', () => { deliveredVideo = true; });
 
     const logStderr = makeStderrLogger('ffmpeg(fmp4)');
     ff.stderr.on('data', d => {
@@ -1885,6 +1892,17 @@ async function streamFmp4(req, res, sRef, slot) {
 
     // Exit 255 = SIGTERM (normal stop by client or channel switch) → don't retry
     if (exitCode === 255 || clientGone || res.writableEnded) break;
+
+    // Still no picture after several tries: ask the receiver itself, so the
+    // player can tell the user why instead of retrying in silence. Nothing has
+    // been sent yet, so a proper error status is still possible.
+    if (isReceiverSource && !deliveredVideo && !res.headersSent && attempt >= DIAGNOSE_FROM_ATTEMPT) {
+      const problem = playerErrorFor(await probeSource(sourceUrl));
+      if (problem) {
+        console.warn(`fMP4 ${sRef}: ${problem.body.code}`);
+        return res.status(problem.status).json(problem.body);
+      }
+    }
 
     // Exit 251 = ffmpeg I/O error (receiver not ready) → retry
     if (exitCode === 251) continue;

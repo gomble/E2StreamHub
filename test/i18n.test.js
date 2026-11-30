@@ -36,6 +36,10 @@ const SERVER_MESSAGES = [
   'SSH not configured: ENIGMA2_USER missing',
 ];
 
+// Server messages kept as named constants rather than inline literals.
+const { RECEIVER_NOT_DELIVERING, RECEIVER_UNREACHABLE } = require('../src/lib/receiver-probe');
+const SERVER_MESSAGE_CONSTANTS = [RECEIVER_NOT_DELIVERING, RECEIVER_UNREACHABLE];
+
 const hasGerman = text => Object.prototype.hasOwnProperty.call(GERMAN, text);
 const placeholders = text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
 
@@ -72,7 +76,9 @@ test('the scripts actually use tr()', () => {
 });
 
 test('every server message shown to users has a German translation', () => {
-  assert.deepEqual(SERVER_MESSAGES.filter(text => !hasGerman(text)), []);
+  const messages = [...SERVER_MESSAGES, ...SERVER_MESSAGE_CONSTANTS];
+
+  assert.deepEqual(messages.filter(text => !hasGerman(text)), []);
 });
 
 test('every translated server message is still what the server sends', () => {
@@ -97,7 +103,9 @@ test('no German translation is empty', () => {
 });
 
 test('the dictionary has no entries that nothing uses', () => {
-  const used = new Set([...allStaticTexts(), ...allTrTexts(), ...SERVER_MESSAGES]);
+  const used = new Set([
+    ...allStaticTexts(), ...allTrTexts(), ...SERVER_MESSAGES, ...SERVER_MESSAGE_CONSTANTS,
+  ]);
 
   assert.deepEqual(Object.keys(GERMAN).filter(english => !used.has(english)), []);
 });
