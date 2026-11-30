@@ -70,7 +70,10 @@ let ENIGMA2_STREAM_AUTH = cfg('ENIGMA2_STREAM_AUTH', 'false').toLowerCase() === 
 let APP_USERNAME = cfg('APP_USERNAME', 'admin');
 let APP_PASSWORD = cfg('APP_PASSWORD', 'admin');
 let APP_2FA_SECRET = cfg('APP_2FA_SECRET', '');
-let SESSION_SECRET = cfg('SESSION_SECRET', 'e2streamhub-change-this-secret');
+// No configured secret → a random one per process instead of a well-known
+// default that would let anyone forge a session cookie. Sessions live in
+// memory and end on restart anyway, so nothing is lost by not persisting it.
+let SESSION_SECRET = cfg('SESSION_SECRET', crypto.randomBytes(32).toString('hex'));
 let FFMPEG_FORCE_VIDEO_TRANSCODE = cfg('FFMPEG_FORCE_VIDEO_TRANSCODE', 'false').toLowerCase() === 'true';
 let FFMPEG_PROBESIZE = cfg('FFMPEG_PROBESIZE', '10000000');
 let FFMPEG_ANALYZEDURATION = cfg('FFMPEG_ANALYZEDURATION', '10000000');
@@ -246,6 +249,9 @@ app.post('/api/setup/save', (req, res) => {
   for (const k of KEYS) {
     if (body[k] !== undefined) config[k] = body[k];
   }
+  if (typeof config.APP_PASSWORD === 'string' && config.APP_PASSWORD) {
+    config.APP_PASSWORD = hashPassword(config.APP_PASSWORD);
+  }
   if (!config.SESSION_SECRET) {
     config.SESSION_SECRET = crypto.randomBytes(32).toString('hex');
   }
@@ -286,21 +292,50 @@ const requireAuth = (req, res, next) => {
 
 // ─── Auth routes ──────────────────────────────────────────────────────────────
 
+const { safeEqual, hashPassword, verifyPassword } = require('./lib/password');
+const { createLoginThrottle } = require('./lib/login-throttle');
+
+const loginThrottle = createLoginThrottle();
+
 app.post('/auth/login', (req, res) => {
   if (needsSetup) return res.status(503).json({ error: 'Setup required' });
-  const { username, password, totp, rememberMe } = req.body;
-  if (username !== APP_USERNAME || password !== APP_PASSWORD) {
+
+  const clientKey = req.ip || 'unknown';
+  const retryAfter = loginThrottle.retryAfterSeconds(clientKey);
+  if (retryAfter > 0) {
+    res.set('Retry-After', String(retryAfter));
+    return res.status(429).json({ error: 'Too many failed logins — try again later' });
+  }
+
+  const { username, password, totp, rememberMe } = req.body || {};
+  // Evaluate both checks so the response time does not reveal which one failed.
+  const usernameOk = safeEqual(username ?? '', APP_USERNAME);
+  const passwordOk = verifyPassword(password, APP_PASSWORD);
+  if (!usernameOk || !passwordOk) {
+    loginThrottle.recordFailure(clientKey);
+    console.warn(`[auth] failed login from ${clientKey}`);
     return res.status(401).json({ error: 'Invalid credentials' });
   }
   if (APP_2FA_SECRET) {
     if (!totp) return res.json({ success: false, requires2fa: true });
     if (!verifyTotp(APP_2FA_SECRET, totp)) {
+      loginThrottle.recordFailure(clientKey);
+      console.warn(`[auth] failed 2FA code from ${clientKey}`);
       return res.status(401).json({ error: 'Invalid 2FA code' });
     }
   }
-  req.session.authenticated = true;
-  if (rememberMe) req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
-  res.json({ success: true });
+
+  loginThrottle.reset(clientKey);
+  // New session id on login, so an id planted before login is worthless.
+  req.session.regenerate(err => {
+    if (err) {
+      console.error('[auth] session regenerate failed:', err.message);
+      return res.status(500).json({ error: 'Login failed — please retry' });
+    }
+    req.session.authenticated = true;
+    if (rememberMe) req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
+    res.json({ success: true });
+  });
 });
 
 app.post('/auth/logout', (req, res) => {
@@ -357,13 +392,13 @@ app.post('/api/appsettings', requireAuth, (req, res) => {
 
 app.post('/api/appsettings/password', requireAuth, (req, res) => {
   const { currentPassword, newUsername, newPassword } = req.body;
-  if (!currentPassword || currentPassword !== APP_PASSWORD) {
-    return res.status(403).json({ error: 'Aktuelles Passwort falsch' });
+  if (!verifyPassword(currentPassword, APP_PASSWORD)) {
+    return res.status(403).json({ error: 'Current password is wrong' });
   }
-  if (!newPassword || newPassword.length < 4) {
-    return res.status(400).json({ error: 'Neues Passwort zu kurz (min. 4 Zeichen)' });
+  if (typeof newPassword !== 'string' || newPassword.length < 4) {
+    return res.status(400).json({ error: 'New password too short (min. 4 characters)' });
   }
-  const updates = { APP_PASSWORD: newPassword };
+  const updates = { APP_PASSWORD: hashPassword(newPassword) };
   if (newUsername && newUsername.trim()) updates.APP_USERNAME = newUsername.trim();
   try {
     saveConfig(updates);
@@ -384,9 +419,9 @@ app.post('/api/appsettings/2fa/setup', requireAuth, (req, res) => {
 app.post('/api/appsettings/2fa/confirm', requireAuth, (req, res) => {
   const { token } = req.body;
   const secret = req.session._pending2faSecret;
-  if (!secret) return res.status(400).json({ error: 'Kein 2FA-Setup aktiv' });
+  if (!secret) return res.status(400).json({ error: 'No 2FA setup in progress' });
   if (!verifyTotp(secret, token)) {
-    return res.status(400).json({ error: 'Ungültiger Code — bitte erneut versuchen' });
+    return res.status(400).json({ error: 'Invalid code — please try again' });
   }
   try {
     saveConfig({ APP_2FA_SECRET: secret });
@@ -400,7 +435,9 @@ app.post('/api/appsettings/2fa/confirm', requireAuth, (req, res) => {
 
 app.post('/api/appsettings/2fa/disable', requireAuth, (req, res) => {
   const { password } = req.body;
-  if (password !== APP_PASSWORD) return res.status(403).json({ error: 'Passwort falsch' });
+  if (!verifyPassword(password, APP_PASSWORD)) {
+    return res.status(403).json({ error: 'Wrong password' });
+  }
   try {
     saveConfig({ APP_2FA_SECRET: '' });
     console.log('[settings] 2FA disabled');
@@ -565,8 +602,11 @@ const TRANSPARENT_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIABQ' +
   'AABjkB6QAAAABJRU5ErkJggg==', 'base64');
 
-// In-memory set of sRefs that 404'd on the receiver (reset on server restart)
+const { createLimiter } = require('./lib/limiter');
+
+// In-memory set of picon names that 404'd on the receiver (reset on server restart)
 const _piconMissing = new Set();
+const limitPiconLookup = createLimiter(4);
 
 // Proxy picon images from the receiver (avoids CORS + auth issues in browser)
 app.get('/picon/:sref', requireAuth, async (req, res) => {
@@ -576,61 +616,44 @@ app.get('/picon/:sref', requireAuth, async (req, res) => {
     res.end(TRANSPARENT_PNG);
   };
 
+  let piconName;
   try {
-    const raw = decodeURIComponent(req.params.sref);
+    // The picon file name is derived from the first 10 fields only, so that is
+    // also the key for the "known missing" set — whatever URL or label follows.
+    piconName = sRefToPiconName(decodeURIComponent(req.params.sref));
+  } catch {
+    return sendEmpty(); // malformed percent-encoding
+  }
+  if (_piconMissing.has(piconName)) return sendEmpty();
 
-    // For IPTV sRefs (5001/5002) strip the embedded URL and channel name —
-    // picons are stored using only the first 10 colon-separated fields.
-    const parts = raw.split(':');
-    const firstType = parseInt(parts[0], 10);
-    let sRefOnly;
-    if (firstType === 5001 || firstType === 5002) {
-      sRefOnly = parts.slice(0, 10).join(':');
-    } else {
-      // Strip embedded label (sRef may have "::Channel Name" appended)
-      sRefOnly = raw.split('::')[0].replace(/:+$/, '');
-    }
-
-    // Skip sRefs we already know are missing
-    if (_piconMissing.has(sRefOnly)) return sendEmpty();
-
-    const name = sRefToPiconName(sRefOnly);
-    const url  = `${enigmaBase}/picon/${name}.png`;
-    const config = { responseType: 'stream', timeout: 5000 };
-    if (enigmaAuth) config.auth = enigmaAuth;
-
-    const response = await axios.get(url, config);
+  const sendPicon = upstream => {
     res.set('Content-Type', 'image/png');
     res.set('Cache-Control', 'public, max-age=86400');
-    response.data.pipe(res);
-  } catch {
-    // Fallback: try reading the picon from the detected picon directory via file API
-    try {
-      const raw = decodeURIComponent(req.params.sref);
-      const parts = raw.split(':');
-      const firstType = parseInt(parts[0], 10);
-      let sRefOnly;
-      if (firstType === 5001 || firstType === 5002) {
-        sRefOnly = parts.slice(0, 10).join(':');
-      } else {
-        sRefOnly = raw.split('::')[0].replace(/:+$/, '');
-      }
-      const piconDir = await detectPiconDir();
-      const filename = sRefToPiconName(sRefOnly) + '.png';
-      const remotePath = `${piconDir.replace(/\/$/, '')}/${filename}`;
-      const fileConfig = { params: { file: remotePath }, responseType: 'stream', timeout: 5000 };
-      if (enigmaAuth) fileConfig.auth = enigmaAuth;
-      const fileRes = await axios.get(`${enigmaBase}/file`, fileConfig);
-      res.set('Content-Type', 'image/png');
-      res.set('Cache-Control', 'public, max-age=86400');
-      fileRes.data.pipe(res);
-    } catch {
+    upstream.data.pipe(res);
+  };
+  const receiverGet = (url, params) => {
+    const config = { params, responseType: 'stream', timeout: 5000 };
+    if (enigmaAuth) config.auth = enigmaAuth;
+    return axios.get(url, config);
+  };
+
+  // A channel list asks for dozens of picons at once and most IPTV channels
+  // have none (two receiver lookups each), so the lookups are queued.
+  try {
+    await limitPiconLookup(async () => {
+      if (_piconMissing.has(piconName)) return sendEmpty(); // learned while queued
       try {
-        const raw = decodeURIComponent(req.params.sref);
-        _piconMissing.add(raw.split('::')[0].replace(/:+$/, ''));
-      } catch { /* ignore */ }
-      sendEmpty();
-    }
+        sendPicon(await receiverGet(`${enigmaBase}/picon/${piconName}.png`));
+      } catch {
+        // Fallback: read it from the detected picon directory via the file API
+        const piconDir = await detectPiconDir();
+        const remotePath = `${piconDir.replace(/\/$/, '')}/${piconName}.png`;
+        sendPicon(await receiverGet(`${enigmaBase}/file`, { file: remotePath }));
+      }
+    });
+  } catch {
+    _piconMissing.add(piconName);
+    sendEmpty();
   }
 });
 
@@ -863,14 +886,14 @@ function sshExec(command) {
 function sshConnect() {
   return new Promise((resolve, reject) => {
     if (!ENIGMA2_USER) {
-      return reject(new Error('SSH nicht konfiguriert: ENIGMA2_USER fehlt'));
+      return reject(new Error('SSH not configured: ENIGMA2_USER missing'));
     }
     const conn = new SshClient();
     // Hard wall-clock timeout — ssh2's readyTimeout only covers the handshake,
     // not the TCP SYN phase, so the connection can hang much longer without this.
     const timer = setTimeout(() => {
       try { conn.end(); } catch {}
-      reject(new Error(`SSH-Timeout (12 s): ${ENIGMA2_HOST}:${ENIGMA2_SSH_PORT} nicht erreichbar`));
+      reject(new Error(`SSH timeout (12 s): ${ENIGMA2_HOST}:${ENIGMA2_SSH_PORT} not reachable`));
     }, 12000);
     conn.on('ready', () => { clearTimeout(timer); resolve(conn); });
     conn.on('error', err => { clearTimeout(timer); reject(err); });
@@ -1203,7 +1226,8 @@ app.get('/api/remotecontrol', requireAuth, async (req, res) => {
 
 app.get('/api/getallservices', requireAuth, async (req, res) => {
   try {
-    const data = await enigmaGet('/api/getallservices');
+    // Several MB on receivers with many bouquets — cache like the single lists
+    const data = await enigmaCached('/api/getallservices', {}, 120000);
     res.json(data);
   } catch (err) {
     res.status(502).json({ error: err.message });
@@ -1717,7 +1741,7 @@ function makeStderrLogger(prefix, maxPerSec = 10) {
   return (msg) => {
     const now = Date.now();
     if (now - windowStart >= 1000) {
-      if (suppressed > 0) console.error(`${prefix}: … ${suppressed} weitere Meldungen unterdrückt`);
+      if (suppressed > 0) console.error(`${prefix}: … ${suppressed} more messages suppressed`);
       windowStart = now;
       count = 0;
       suppressed = 0;

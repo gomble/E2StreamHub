@@ -51,12 +51,12 @@
       document.getElementById('asPreset').value       = data.FFMPEG_TRANSCODE_PRESET || 'ultrafast';
       document.getElementById('asHlsSeg').value       = data.HLS_SEGMENT_SECONDS || '';
       document.getElementById('asHlsList').value      = data.HLS_LIST_SIZE || '';
-      document.getElementById('asNewUser').placeholder = data.APP_USERNAME || '(unverändert)';
+      document.getElementById('asNewUser').placeholder = data.APP_USERNAME || tr('(unchanged)');
       document.getElementById('asPipEnabled').checked = localStorage.getItem('pipEnabled') !== 'false';
 
       render2faStatus(data.has2fa);
     } catch (err) {
-      showMsg('asSaveMsg', 'Fehler beim Laden: ' + err.message, true);
+      showMsg('asSaveMsg', tr('Failed to load: {message}', { message: err.message }), true);
     }
   }
 
@@ -70,11 +70,11 @@
     disEl.style.display = 'none';
 
     if (enabled) {
-      statusEl.innerHTML = '<span class="as-2fa-badge as-2fa-on">2FA aktiv</span>';
+      statusEl.innerHTML = `<span class="as-2fa-badge as-2fa-on">${tr('2FA active')}</span>`;
       disEl.style.display = '';
     } else {
-      statusEl.innerHTML = '<span class="as-2fa-badge as-2fa-off">2FA inaktiv</span>' +
-        ' <button class="btn-secondary" id="as2faEnableBtn">2FA einrichten</button>';
+      statusEl.innerHTML = `<span class="as-2fa-badge as-2fa-off">${tr('2FA inactive')}</span>` +
+        ` <button class="btn-secondary" id="as2faEnableBtn">${tr('Set up 2FA')}</button>`;
       document.getElementById('as2faEnableBtn').addEventListener('click', start2faSetup);
     }
   }
@@ -90,14 +90,14 @@
       document.getElementById('as2faToken').value = '';
       clearMsg('as2faMsg');
     } catch (err) {
-      showMsg('as2faMsg', 'Fehler: ' + err.message, true);
+      showMsg('as2faMsg', tr('Error: {message}', { message: err.message }), true);
     }
   }
 
   document.getElementById('as2faConfirm').addEventListener('click', async () => {
     const token = document.getElementById('as2faToken').value.trim();
     if (!token || token.length !== 6) {
-      showMsg('as2faMsg', 'Bitte 6-stelligen Code eingeben', true);
+      showMsg('as2faMsg', tr('Please enter the 6-digit code'), true);
       return;
     }
     try {
@@ -106,10 +106,10 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token }),
       });
-      showMsg('as2faMsg', '2FA erfolgreich aktiviert!', false);
+      showMsg('as2faMsg', tr('2FA enabled successfully!'), false);
       setTimeout(() => loadSettings(), 1500);
     } catch (err) {
-      showMsg('as2faMsg', err.message || 'Ungültiger Code', true);
+      showMsg('as2faMsg', tr(err.message || 'Invalid code'), true);
     }
   });
 
@@ -120,7 +120,7 @@
   document.getElementById('as2faDisableBtn').addEventListener('click', async () => {
     const pwd = document.getElementById('as2faDisablePwd').value;
     if (!pwd) {
-      showMsg('as2faDisableMsg', 'Passwort eingeben', true);
+      showMsg('as2faDisableMsg', tr('Enter password'), true);
       return;
     }
     try {
@@ -129,11 +129,11 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password: pwd }),
       });
-      showMsg('as2faDisableMsg', '2FA deaktiviert', false);
+      showMsg('as2faDisableMsg', tr('2FA disabled'), false);
       document.getElementById('as2faDisablePwd').value = '';
       setTimeout(() => loadSettings(), 1500);
     } catch (err) {
-      showMsg('as2faDisableMsg', err.message || 'Passwort falsch', true);
+      showMsg('as2faDisableMsg', tr(err.message || 'Wrong password'), true);
     }
   });
 
@@ -144,10 +144,10 @@
     const pw1  = document.getElementById('asNewPwd').value;
     const pw2  = document.getElementById('asNewPwd2').value;
 
-    if (!cur) { showMsg('asPwdMsg', 'Aktuelles Passwort eingeben', true); return; }
-    if (!pw1) { showMsg('asPwdMsg', 'Neues Passwort eingeben', true); return; }
-    if (pw1 !== pw2) { showMsg('asPwdMsg', 'Passwörter stimmen nicht überein', true); return; }
-    if (pw1.length < 4) { showMsg('asPwdMsg', 'Mind. 4 Zeichen', true); return; }
+    if (!cur) { showMsg('asPwdMsg', tr('Enter current password'), true); return; }
+    if (!pw1) { showMsg('asPwdMsg', tr('Enter new password'), true); return; }
+    if (pw1 !== pw2) { showMsg('asPwdMsg', tr('Passwords do not match'), true); return; }
+    if (pw1.length < 4) { showMsg('asPwdMsg', tr('At least 4 characters'), true); return; }
 
     try {
       await api('/api/appsettings/password', {
@@ -155,13 +155,13 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword: cur, newUsername: user || undefined, newPassword: pw1 }),
       });
-      showMsg('asPwdMsg', 'Gespeichert!', false);
+      showMsg('asPwdMsg', tr('Saved!'), false);
       document.getElementById('asCurPwd').value = '';
       document.getElementById('asNewPwd').value = '';
       document.getElementById('asNewPwd2').value = '';
       document.getElementById('asNewUser').value = '';
     } catch (err) {
-      showMsg('asPwdMsg', err.message || 'Fehler', true);
+      showMsg('asPwdMsg', tr(err.message || 'Error'), true);
     }
   });
 
@@ -189,9 +189,9 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      showMsg('asSaveMsg', 'Einstellungen gespeichert!', false);
+      showMsg('asSaveMsg', tr('Settings saved!'), false);
     } catch (err) {
-      showMsg('asSaveMsg', 'Fehler: ' + err.message, true);
+      showMsg('asSaveMsg', tr('Error: {message}', { message: err.message }), true);
     }
   });
 

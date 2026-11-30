@@ -23,7 +23,7 @@
     { name: 'Enigma2 Config', path: '/etc/enigma2' },
     { name: 'Plugins', path: '/usr/lib/enigma2/python/Plugins' },
     { name: 'Skins', path: '/usr/share/enigma2' },
-    { name: 'Recordings', path: '/media/hdd/movie' },
+    { name: tr('Recordings'), path: '/media/hdd/movie' },
     { name: 'Picons', path: null, dynamic: 'picondir' },
     { name: 'Scripts', path: '/usr/script' },
     { name: 'Tmp', path: '/tmp' },
@@ -110,14 +110,14 @@
     try {
       const res = await fetch(`/api/files/ls?path=${encodeURIComponent(dir)}`);
       const data = await res.json();
-      if (data.error) { alert(data.error); return; }
+      if (data.error) { alert(tr(data.error)); return; }
       currentPath = dir;
       pathInput.value = dir;
       updateBreadcrumb(dir);
       renderFiles(data.entries || []);
       selectedItems.clear();
     } catch (err) {
-      alert('Error: ' + err.message);
+      alert(tr('Error: {message}', { message: err.message }));
     }
   }
 
@@ -160,7 +160,7 @@
 
     const date = document.createElement('span');
     date.className = 'fb-date';
-    date.textContent = f.mtime ? new Date(f.mtime * 1000).toLocaleString('de-DE', { day:'2-digit', month:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
+    date.textContent = f.mtime ? new Date(f.mtime * 1000).toLocaleString(I18n.getLocale(), { day:'2-digit', month:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
 
     const perms = document.createElement('span');
     perms.className = 'fb-perms';
@@ -220,14 +220,14 @@
     try {
       const res = await fetch(`/api/files/read?path=${encodeURIComponent(ctxTarget.path)}`);
       const data = await res.json();
-      if (data.error) { alert(data.error); return; }
+      if (data.error) { alert(tr(data.error)); return; }
       openEditor(ctxTarget.path, ctxTarget.name, data.content || '');
-    } catch (err) { alert('Error: ' + err.message); }
+    } catch (err) { alert(tr('Error: {message}', { message: err.message })); }
   });
 
   document.getElementById('fbCtxRename')?.addEventListener('click', async () => {
     if (!ctxTarget) return;
-    const newName = prompt('Neuer Name:', ctxTarget.name);
+    const newName = prompt(tr('New name:'), ctxTarget.name);
     if (!newName || newName === ctxTarget.name) return;
     const parentDir = ctxTarget.path.replace(/\/[^/]+$/, '') || '/';
     const newPath = parentDir + '/' + newName;
@@ -237,7 +237,7 @@
 
   document.getElementById('fbCtxCopy')?.addEventListener('click', async () => {
     if (!ctxTarget) return;
-    const dest = prompt('Ziel-Pfad:', ctxTarget.path + '_copy');
+    const dest = prompt(tr('Destination path:'), ctxTarget.path + '_copy');
     if (!dest) return;
     await apiPost('/api/files/copy', { from: ctxTarget.path, to: dest });
     navigate(currentPath);
@@ -245,7 +245,7 @@
 
   document.getElementById('fbCtxMove')?.addEventListener('click', async () => {
     if (!ctxTarget) return;
-    const dest = prompt('Verschieben nach:', ctxTarget.path);
+    const dest = prompt(tr('Move to:'), ctxTarget.path);
     if (!dest || dest === ctxTarget.path) return;
     await apiPost('/api/files/rename', { from: ctxTarget.path, to: dest });
     navigate(currentPath);
@@ -253,7 +253,7 @@
 
   document.getElementById('fbCtxDelete')?.addEventListener('click', async () => {
     if (!ctxTarget) return;
-    if (!confirm(`"${ctxTarget.name}" wirklich löschen?`)) return;
+    if (!confirm(tr('Really delete "{name}"?', { name: ctxTarget.name }))) return;
     await apiPost('/api/files/delete', { path: ctxTarget.path });
     navigate(currentPath);
   });
@@ -265,7 +265,7 @@
 
   // Toolbar buttons
   document.getElementById('fbNewFolder')?.addEventListener('click', async () => {
-    const name = prompt('Neuer Ordner:');
+    const name = prompt(tr('New folder:'));
     if (!name) return;
     const p = currentPath === '/' ? '/' + name : currentPath + '/' + name;
     await apiPost('/api/files/mkdir', { path: p });
@@ -273,7 +273,7 @@
   });
 
   document.getElementById('fbNewFile')?.addEventListener('click', () => {
-    const name = prompt('Neue Datei:');
+    const name = prompt(tr('New file:'));
     if (!name) return;
     const p = currentPath === '/' ? '/' + name : currentPath + '/' + name;
     openEditor(p, name, '', true);
@@ -283,7 +283,7 @@
 
   document.getElementById('fbDeleteSelected')?.addEventListener('click', async () => {
     if (selectedItems.size === 0) return;
-    if (!confirm(`${selectedItems.size} Element(e) löschen?`)) return;
+    if (!confirm(tr('Delete {count} item(s)?', { count: selectedItems.size }))) return;
     for (const p of selectedItems) {
       await apiPost('/api/files/delete', { path: p });
     }
@@ -306,15 +306,15 @@
     try {
       const res = await fetch(`/api/files/read?path=${encodeURIComponent(filePath)}`);
       const data = await res.json();
-      if (data.error) { alert(data.error); return; }
+      if (data.error) { alert(tr(data.error)); return; }
       openEditor(filePath, fileName, data.content || '');
     } catch (err) {
-      alert('Error: ' + err.message);
+      alert(tr('Error: {message}', { message: err.message }));
     }
   }
 
   function openEditor(filePath, fileName, content, isNew) {
-    editorTitle.textContent = isNew ? 'Neue Datei: ' + fileName : fileName;
+    editorTitle.textContent = isNew ? tr('New file: {name}', { name: fileName }) : fileName;
     editorArea.value = content;
     editorModal.classList.add('open');
     editorModal.dataset.path = filePath;
@@ -333,11 +333,11 @@
     const content = editorArea.value;
     try {
       const res = await apiPost('/api/files/write', { path: filePath, content });
-      if (res.error) { alert(res.error); return; }
+      if (res.error) { alert(tr(res.error)); return; }
       closeEditor();
       navigate(currentPath);
     } catch (err) {
-      alert('Error: ' + err.message);
+      alert(tr('Error: {message}', { message: err.message }));
     }
   });
 

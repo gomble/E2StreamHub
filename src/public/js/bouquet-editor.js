@@ -51,7 +51,7 @@
     piconFileInput.value = '';
     if (!file || !sRef) return;
 
-    setStatus('Picon wird hochgeladen…');
+    setStatus(tr('Uploading picon…'));
     try {
       const base64 = await fileToBase64(file);
       const res = await fetch('/api/picon/upload', {
@@ -72,9 +72,9 @@
           }
         });
 
-      setStatus(`Picon gespeichert ✓  (${data.piconDir})`, 5000);
+      setStatus(tr('Picon saved ✓  ({directory})', { directory: data.piconDir }), 5000);
     } catch (e) {
-      setStatus(`Picon-Fehler: ${e.message}`);
+      setStatus(tr('Picon error: {message}', { message: e.message }));
     }
     piconUploadSRef = null;
   });
@@ -105,7 +105,7 @@
   }
 
   function close() {
-    if (editorDirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return;
+    if (editorDirty && !confirm(tr('Discard unsaved changes?'))) return;
     overlay.classList.remove('open');
     overlay.setAttribute('aria-hidden', 'true');
     if (window._app?.setActiveNav) window._app.setActiveNav('player');
@@ -124,8 +124,8 @@
   // ─── Populate bouquet dropdowns ───────────────────────────────────────────
   function populateSelects() {
     const bouquets = window._app?.allBouquets || [];
-    bqSelect.innerHTML  = '<option value="">Bouquet wählen…</option>';
-    srcSelect.innerHTML = '<option value="">Alle Bouquets…</option>';
+    bqSelect.innerHTML  = `<option value="">${tr('Select bouquet…')}</option>`;
+    srcSelect.innerHTML = `<option value="">${tr('All bouquets…')}</option>`;
     bouquets.forEach(({ ref, name }) => {
       bqSelect.appendChild(new Option(name, ref));
       srcSelect.appendChild(new Option(name, ref));
@@ -145,7 +145,7 @@
   });
 
   async function loadBouquet(bRef) {
-    setStatus('Lädt…');
+    setStatus(tr('Loading…'));
     try {
       const data = await window._app.apiFetch(`/api/bouquetedit?bRef=${encodeURIComponent(bRef)}`);
       currentBRef      = bRef;
@@ -160,10 +160,10 @@
       editorDirty = false;
       renderSortable();
       const n    = currentItems.filter(i => i.type === 'service').length;
-      const hint = data.noFileAccess ? ' ⚠ kein Dateizugriff' : '';
-      setStatus(`${n} Kanäle${hint}`, 4000);
+      const hint = data.noFileAccess ? tr(' ⚠ no file access') : '';
+      setStatus(tr('{count} channels{hint}', { count: n, hint }), 4000);
     } catch (e) {
-      setStatus(`Fehler: ${e.message}`);
+      setStatus(tr('Error: {message}', { message: e.message }));
     }
   }
 
@@ -198,14 +198,14 @@
     } else if (item.sRef) {
       // Wrap picon in a clickable button for upload
       const piconHtml = window._app?.piconImg(item.sRef) || `<span class="ed-picon-placeholder"></span>`;
-      iconHtml = `<button class="ed-picon-btn" title="Picon ändern" data-sref="${escHtml(item.sRef)}">${piconHtml}</button>`;
+      iconHtml = `<button class="ed-picon-btn" title="${tr('Change picon')}" data-sref="${escHtml(item.sRef)}">${piconHtml}</button>`;
     }
 
     div.innerHTML = `
       <span class="ed-handle" title="Verschieben">⠿</span>
       ${iconHtml}
       <span class="ed-label">${escHtml(label)}</span>
-      <button class="ed-del" title="Entfernen">✕</button>
+      <button class="ed-del" title="${tr('Remove')}">✕</button>
     `;
 
     if (item.sRef) {
@@ -249,7 +249,7 @@
   function scheduleSave() {
     clearTimeout(saveDebounce);
     if (!currentBRef || !currentFilePath) return;
-    setStatus('Wird gespeichert…');
+    setStatus(tr('Saving…'));
     saveDebounce = setTimeout(doSave, 2000);
   }
 
@@ -257,7 +257,7 @@
     if (!currentBRef || !currentFilePath) return;
     if (saveInProgress) { savePending = true; return; }
     saveInProgress = true;
-    setStatus('Speichert…');
+    setStatus(tr('Saving…'));
     try {
       const res = await fetch('/api/bouquetedit', {
         method: 'POST',
@@ -271,10 +271,10 @@
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
       editorDirty = false;
-      setStatus('Gespeichert ✓', 4000);
+      setStatus(tr('Saved ✓'), 4000);
       if (window._app?.channelCache) window._app.channelCache.delete(currentBRef);
     } catch (e) {
-      setStatus(`Fehler: ${e.message}`);
+      setStatus(tr('Error: {message}', { message: e.message }));
     } finally {
       saveInProgress = false;
       if (savePending) { savePending = false; doSave(); }
@@ -322,7 +322,7 @@
     const name = newBqInput.value.trim();
     if (!name) return;
     newBqDialog.style.display = 'none';
-    setStatus('Erstelle Bouquet…');
+    setStatus(tr('Creating bouquet…'));
     try {
       const res  = await fetch('/api/createbouquet', {
         method: 'POST',
@@ -354,9 +354,9 @@
       nameInput.value  = data.name;
       editorDirty      = false;
       renderSortable();
-      setStatus(`"${data.name}" erstellt ✓`, 4000);
+      setStatus(tr('"{name}" created ✓', { name: data.name }), 4000);
     } catch (e) {
-      setStatus(`Fehler: ${e.message}`);
+      setStatus(tr('Error: {message}', { message: e.message }));
     }
   }
 
@@ -365,7 +365,7 @@
     searchInput.value = '';
     const ref = srcSelect.value;
     if (ref) loadSource(ref);
-    else srcList.innerHTML = '<div class="list-placeholder">Bouquet wählen oder suchen</div>';
+    else srcList.innerHTML = `<div class="list-placeholder">${tr('Select a bouquet or search')}</div>`;
   });
 
   searchInput.addEventListener('input', e => {
@@ -374,7 +374,7 @@
   });
 
   async function loadSource(bRef) {
-    srcList.innerHTML = '<div class="list-placeholder">Lädt…</div>';
+    srcList.innerHTML = `<div class="list-placeholder">${tr('Loading…')}</div>`;
     try {
       let svcs = window._app?.channelCache?.get(bRef);
       if (!svcs) {
@@ -384,7 +384,7 @@
       }
       renderSource(svcs.map(s => ({ svc: s, bouquetName: '' })), '');
     } catch (e) {
-      srcList.innerHTML = `<div class="list-placeholder">Fehler: ${escHtml(e.message)}</div>`;
+      srcList.innerHTML = `<div class="list-placeholder">${escHtml(tr('Error: {message}', { message: e.message }))}</div>`;
     }
   }
 
@@ -393,13 +393,13 @@
     const sourceRef = srcSelect.value;
     if (!q) {
       if (sourceRef) loadSource(sourceRef);
-      else srcList.innerHTML = '<div class="list-placeholder">Bouquet wählen oder suchen</div>';
+      else srcList.innerHTML = `<div class="list-placeholder">${tr('Select a bouquet or search')}</div>`;
       return;
     }
     if (searchAbort) searchAbort.aborted = true;
     const abort = { aborted: false };
     searchAbort = abort;
-    srcList.innerHTML = '<div class="list-placeholder">Suche…</div>';
+    srcList.innerHTML = `<div class="list-placeholder">${tr('Searching…')}</div>`;
     const results = [];
     const bouquets = window._app?.allBouquets || [];
     const list = sourceRef ? bouquets.filter(b => b.ref === sourceRef) : bouquets;
@@ -423,7 +423,7 @@
   function renderSource(results, q) {
     srcList.innerHTML = '';
     if (!results.length) {
-      srcList.innerHTML = '<div class="list-placeholder">Keine Ergebnisse</div>';
+      srcList.innerHTML = `<div class="list-placeholder">${tr('No results')}</div>`;
       return;
     }
     let lastBq = null;

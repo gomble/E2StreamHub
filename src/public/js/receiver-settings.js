@@ -81,7 +81,7 @@
         document.getElementById('rcvUptime').textContent = info.uptime;
       }
     } catch {
-      document.getElementById('rcvModel').textContent = 'Nicht erreichbar';
+      document.getElementById('rcvModel').textContent = tr('Not reachable');
     }
 
     // Current channel from statusinfo
@@ -117,13 +117,13 @@
   document.querySelectorAll('[data-power]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const state = btn.dataset.power;
-      const labels = { '0': 'Standby', '1': 'Deep Standby', '2': 'Neustart', '3': 'GUI Neustart' };
-      if ((state === '1' || state === '2' || state === '3') && !confirm(`${labels[state]} wirklich ausführen?`)) return;
+      const labels = { '0': 'Standby', '1': 'Deep Standby', '2': tr('Reboot'), '3': tr('GUI Restart') };
+      if ((state === '1' || state === '2' || state === '3') && !confirm(tr('Really run "{action}"?', { action: labels[state] }))) return;
       try {
         await api(`/api/powerstate?newstate=${state}`);
-        showToast(`${labels[state]} gesendet`);
+        showToast(tr('{action} sent', { action: labels[state] }));
       } catch (err) {
-        showToast(`Fehler: ${err.message}`);
+        showToast(tr('Error: {message}', { message: err.message }));
       }
     });
   });
@@ -186,7 +186,8 @@
     try {
       const data = await api('/api/sleeptimer?cmd=get');
       if (data.enabled) {
-        sleepStatus.textContent = `Aktiv: ${data.minutes || '?'} min → ${data.action || 'standby'}`;
+        sleepStatus.textContent = tr('Active: {minutes} min → {action}',
+          { minutes: data.minutes || '?', action: data.action || 'standby' });
       } else {
         sleepStatus.textContent = 'Inaktiv';
       }
@@ -203,17 +204,17 @@
       showToast(`Sleep Timer: ${time} min`);
       loadSleepTimer();
     } catch (err) {
-      showToast(`Fehler: ${err.message}`);
+      showToast(tr('Error: {message}', { message: err.message }));
     }
   });
 
   document.getElementById('rcvSleepOff').addEventListener('click', async () => {
     try {
       await api('/api/sleeptimer?cmd=set&enabled=False');
-      showToast('Sleep Timer deaktiviert');
+      showToast(tr('Sleep Timer disabled'));
       loadSleepTimer();
     } catch (err) {
-      showToast(`Fehler: ${err.message}`);
+      showToast(tr('Error: {message}', { message: err.message }));
     }
   });
 
@@ -235,10 +236,10 @@
     const type = document.getElementById('rcvMsgType').value;
     try {
       await api(`/api/message?text=${encodeURIComponent(text)}&type=${type}&timeout=10`);
-      showToast('Nachricht gesendet');
+      showToast(tr('Message sent'));
       document.getElementById('rcvMsgInput').value = '';
     } catch (err) {
-      showToast(`Fehler: ${err.message}`);
+      showToast(tr('Error: {message}', { message: err.message }));
     }
   });
 
@@ -247,10 +248,10 @@
   document.getElementById('rcvTimerCleanup').addEventListener('click', async () => {
     try {
       await api('/api/timercleanup');
-      showToast('Abgelaufene Timer gelöscht');
+      showToast(tr('Expired timers deleted'));
       loadTimers();
     } catch (err) {
-      showToast(`Fehler: ${err.message}`);
+      showToast(tr('Error: {message}', { message: err.message }));
     }
   });
 
@@ -260,7 +261,7 @@
       const data = await api('/api/timerlist');
       const timers = data.timers || [];
       if (timers.length === 0) {
-        list.innerHTML = '<div class="list-placeholder">Keine Timer vorhanden</div>';
+        list.innerHTML = `<div class="list-placeholder">${tr('No timers')}</div>`;
         return;
       }
 
@@ -268,21 +269,23 @@
       timers.forEach(t => {
         const begin = new Date(t.begin * 1000);
         const end   = new Date(t.end * 1000);
-        const fmt   = d => d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        const fmt   = d => d.toLocaleString(I18n.getLocale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
         const now   = Date.now() / 1000;
 
         let stateClass = 'rcv-timer-waiting';
-        let stateLabel = 'Geplant';
+        let stateLabel = tr('Scheduled');
+        let isRunning = false;
         if (t.state === 2 || (t.begin <= now && t.end > now)) {
           stateClass = 'rcv-timer-running';
-          stateLabel = 'Läuft';
+          stateLabel = tr('Running');
+          isRunning = true;
         } else if (t.state === 3 || t.end < now) {
           stateClass = 'rcv-timer-done';
-          stateLabel = 'Fertig';
+          stateLabel = tr('Done');
         }
-        if (t.disabled) stateLabel = 'Deaktiviert';
+        if (t.disabled) stateLabel = tr('Disabled');
 
-        const icon = t.disabled ? '⏸' : (stateLabel === 'Läuft' ? '🔴' : '⏰');
+        const icon = t.disabled ? '⏸' : (isRunning ? '🔴' : '⏰');
 
         const item = document.createElement('div');
         item.className = 'rcv-timer-item';
@@ -293,8 +296,8 @@
             <div class="rcv-timer-meta">${esc(t.servicename || '')} · ${fmt(begin)} – ${fmt(end)}</div>
           </div>
           <div class="rcv-timer-btns">
-            <button class="rcv-timer-toggle" title="${t.disabled ? 'Aktivieren' : 'Deaktivieren'}">${t.disabled ? '▶' : '⏸'}</button>
-            <button class="rcv-timer-del" title="Löschen">✕</button>
+            <button class="rcv-timer-toggle" title="${t.disabled ? tr('Enable') : tr('Disable')}">${t.disabled ? '▶' : '⏸'}</button>
+            <button class="rcv-timer-del" title="${tr('Delete')}">✕</button>
           </div>
           <span class="rcv-timer-state ${stateClass}">${stateLabel}</span>
         `;
@@ -302,24 +305,24 @@
         item.querySelector('.rcv-timer-toggle').addEventListener('click', async () => {
           try {
             await api(`/api/timertoggle?sRef=${encodeURIComponent(t.servicereference)}&begin=${t.begin}&end=${t.end}`);
-            showToast('Timer umgeschaltet');
+            showToast(tr('Timer toggled'));
             loadTimers();
-          } catch (err) { showToast(`Fehler: ${err.message}`); }
+          } catch (err) { showToast(tr('Error: {message}', { message: err.message })); }
         });
 
         item.querySelector('.rcv-timer-del').addEventListener('click', async () => {
-          if (!confirm(`Timer "${t.name || t.servicename}" löschen?`)) return;
+          if (!confirm(tr('Delete timer "{name}"?', { name: t.name || t.servicename }))) return;
           try {
             await api(`/api/timerdelete?sRef=${encodeURIComponent(t.servicereference)}&begin=${t.begin}&end=${t.end}`);
-            showToast('Timer gelöscht');
+            showToast(tr('Timer deleted'));
             loadTimers();
-          } catch (err) { showToast(`Fehler: ${err.message}`); }
+          } catch (err) { showToast(tr('Error: {message}', { message: err.message })); }
         });
 
         list.appendChild(item);
       });
     } catch (err) {
-      list.innerHTML = `<div class="list-placeholder">Fehler: ${esc(err.message)}</div>`;
+      list.innerHTML = `<div class="list-placeholder">${esc(tr('Error: {message}', { message: err.message }))}</div>`;
     }
   }
 
@@ -332,13 +335,13 @@
       const data = await api('/api/settings');
       allSettings = data.settings || [];
       if (allSettings.length === 0) {
-        container.innerHTML = '<div class="list-placeholder">Keine Einstellungen verfügbar</div>';
+        container.innerHTML = `<div class="list-placeholder">${tr('No settings available')}</div>`;
         return;
       }
 
       renderSettings(allSettings, container);
     } catch (err) {
-      container.innerHTML = `<div class="list-placeholder">Fehler: ${esc(err.message)}</div>`;
+      container.innerHTML = `<div class="list-placeholder">${esc(tr('Error: {message}', { message: err.message }))}</div>`;
     }
   }
 
@@ -349,7 +352,7 @@
     const filter = document.createElement('input');
     filter.className = 'channel-search rcv-settings-filter';
     filter.type = 'search';
-    filter.placeholder = 'Einstellung suchen…';
+    filter.placeholder = tr('Search settings…');
     filter.addEventListener('input', () => {
       const q = filter.value.toLowerCase();
       const filtered = q ? allSettings.filter(s =>
@@ -385,7 +388,7 @@
     if (settings.length > 200) {
       const more = document.createElement('div');
       more.className = 'list-placeholder';
-      more.textContent = `… und ${settings.length - 200} weitere (Suchfilter nutzen)`;
+      more.textContent = tr('… and {count} more (use the search filter)', { count: settings.length - 200 });
       listEl.appendChild(more);
     }
   }

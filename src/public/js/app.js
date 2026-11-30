@@ -8,6 +8,9 @@
     return;
   }
 
+  // Pure list logic lives in channel-list.js (loaded before this file)
+  const { buildChannelRows, searchChannels, splitMatch, isChannel } = window.ChannelList;
+
   // ─── State ────────────────────────────────────────────────────────────────
   let player = null;        // mpegts.js player (last-resort fallback)
   let hlsPlayer = null;     // hls.js player (old-iOS fallback)
@@ -40,7 +43,7 @@
   // ─── Clock ────────────────────────────────────────────────────────────────
   function updateClock() {
     const now = new Date();
-    currentTime.textContent = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    currentTime.textContent = now.toLocaleTimeString(I18n.getLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   }
   updateClock();
   setInterval(updateClock, 1000);
@@ -170,7 +173,7 @@
   });
 
   function fmtDateTime(date) {
-    return date.toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleString(I18n.getLocale(), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
 
   // ─── Navigation ───────────────────────────────────────────────────────────
@@ -188,7 +191,7 @@
 
   function syncPipPause() {
     pipPause.textContent = videoEl.paused ? '▶' : '⏸';
-    pipPause.title = videoEl.paused ? 'Play' : 'Pause';
+    pipPause.title = videoEl.paused ? tr('Play') : 'Pause';
   }
 
   pipPause.addEventListener('click', () => {
@@ -355,7 +358,7 @@
       const data = await apiFetch('/api/bouquets');
       const bouquets = data.bouquets || [];
       allBouquets = bouquets.map(([ref, name]) => ({ ref, name }));
-      bouquetSelect.innerHTML = '<option value="">Select bouquet…</option>';
+      bouquetSelect.innerHTML = `<option value="">${tr('Select bouquet…')}</option>`;
       allBouquets.forEach(({ ref, name }) => {
         const opt = document.createElement('option');
         opt.value = ref;
@@ -378,7 +381,7 @@
         scheduleEpgPreload(activeBouquet);
       }
     } catch (e) {
-      bouquetSelect.innerHTML = '<option value="">Failed to load</option>';
+      bouquetSelect.innerHTML = `<option value="">${tr('Failed to load')}</option>`;
       console.error('Bouquet load error:', e);
     }
   }
@@ -395,8 +398,12 @@
 
   async function preloadEpgForBouquet(bouquetRef) {
     try {
-      const svcData  = await apiFetch(`/api/services?sRef=${encodeURIComponent(bouquetRef)}`);
-      const services = (svcData.services || []).slice(0, 50);
+      // Runs after every channel change: only fetch what is missing or stale,
+      // and never for markers/placeholders, which have no programme guide.
+      const services = (await fetchBouquetServices(bouquetRef))
+        .filter(isChannel)
+        .slice(0, 50)
+        .filter(svc => !epgCacheFresh(svc.servicereference));
       if (!services.length) return;
 
       // Use the same batched approach as epg-timeline.js
@@ -444,16 +451,35 @@
     return `<img class="picon" src="${url}" alt="" loading="lazy" onerror="this.style.display='none'">`;
   }
 
+  // How many "now playing" lines are filled in per list (one EPG request each)
+  const CHANNEL_NOW_LIMIT = 40;
+
+  function sectionLabel(text) {
+    const label = document.createElement('div');
+    label.className = 'search-bouquet-label';
+    label.textContent = text;
+    return label;
+  }
+
+  // The lists are built off-DOM and swapped in with one call, so the browser
+  // lays the sidebar out once per update instead of once per row.
   function renderChannelList(services, bouquetRef) {
-    channelList.innerHTML = '';
-    services.forEach((svc, idx) => {
+    const fragment = document.createDocumentFragment();
+    const channels = [];
+    for (const row of buildChannelRows(services)) {
+      if (row.kind === 'section') {
+        fragment.appendChild(sectionLabel(row.name));
+        continue;
+      }
+      const svc = row.service;
+      channels.push(svc);
       const item = document.createElement('div');
       item.className = 'channel-item';
       item.dataset.sref = svc.servicereference;
       item.dataset.name = svc.servicename;
       item.dataset.bouquet = bouquetRef;
       item.innerHTML = `
-        <span class="channel-num">${idx + 1}</span>
+        <span class="channel-num">${row.number}</span>
         ${piconImg(svc.servicereference)}
         <span class="channel-name">${escHtml(svc.servicename)}</span>
         <span class="channel-now" id="cnow-${sanitizeId(svc.servicereference)}"></span>
@@ -462,142 +488,211 @@
         clearTimeout(item._tuneTimer);
         item._tuneTimer = setTimeout(() => tuneChannel(svc.servicereference, svc.servicename, item), 250);
       });
-      channelList.appendChild(item);
-    });
+      fragment.appendChild(item);
+    }
+    channelList.replaceChildren(fragment);
+    return channels;
   }
 
+  // One request per bouquet, shared by everyone asking for it at the same time
+  const bouquetRequests = new Map(); // bouquetRef → Promise<services[]>
+
+  function fetchBouquetServices(bouquetRef) {
+    const cached = channelCache.get(bouquetRef);
+    if (cached) return Promise.resolve(cached);
+    let request = bouquetRequests.get(bouquetRef);
+    if (!request) {
+      request = apiFetch(`/api/services?sRef=${encodeURIComponent(bouquetRef)}`)
+        .then(data => {
+          const services = data.services || [];
+          channelCache.set(bouquetRef, services);
+          return services;
+        })
+        .finally(() => bouquetRequests.delete(bouquetRef));
+      bouquetRequests.set(bouquetRef, request);
+    }
+    return request;
+  }
+
+  // Bumped whenever the sidebar is asked to show something else, so a slower,
+  // older request can tell it has been overtaken and must not render.
+  let listGeneration = 0;
+
   async function loadChannels(bouquetRef) {
-    channelList.innerHTML = '<div class="list-placeholder">Loading…</div>';
+    const generation = ++listGeneration;
+    channelList.innerHTML = `<div class="list-placeholder">${tr('Loading…')}</div>`;
     try {
-      let services = channelCache.get(bouquetRef);
-      if (!services) {
-        const data = await apiFetch(`/api/services?sRef=${encodeURIComponent(bouquetRef)}`);
-        services = data.services || [];
-        channelCache.set(bouquetRef, services);
-      }
-      if (services.length === 0) {
-        channelList.innerHTML = '<div class="list-placeholder">No channels found</div>';
+      const services = await fetchBouquetServices(bouquetRef);
+      if (generation !== listGeneration) return;
+      const channels = renderChannelList(services, bouquetRef);
+      if (channels.length === 0) {
+        channelList.innerHTML = `<div class="list-placeholder">${tr('No channels found')}</div>`;
         return;
       }
-      renderChannelList(services, bouquetRef);
-      loadChannelListEpg(services.slice(0, 40));
+      loadChannelListEpg(channels.slice(0, CHANNEL_NOW_LIMIT));
     } catch (e) {
-      channelList.innerHTML = `<div class="list-placeholder">Error: ${escHtml(e.message)}</div>`;
+      if (generation !== listGeneration) return;
+      channelList.innerHTML = `<div class="list-placeholder">${escHtml(tr('Error: {message}', { message: e.message }))}</div>`;
     }
   }
 
   // ─── Cross-bouquet search ──────────────────────────────────────────────────
+  const SEARCH_DEBOUNCE_MS     = 250;
+  const SEARCH_RESULT_LIMIT    = 100;
+  const SEARCH_FETCH_PARALLEL  = 4;    // bouquet downloads at a time
+  const SEARCH_RERENDER_MS     = 500;  // while bouquets are still arriving
+  const channelSearch = document.getElementById('channelSearch');
   let searchDebounce = null;
-  let searchAbort = null;
 
-  document.getElementById('channelSearch').addEventListener('input', e => {
+  channelSearch.addEventListener('input', e => {
     clearTimeout(searchDebounce);
-    searchDebounce = setTimeout(() => runSearch(e.target.value), 400);
+    searchDebounce = setTimeout(() => runSearch(e.target.value), SEARCH_DEBOUNCE_MS);
   });
+  // Start fetching the bouquets as soon as the box is used, not on the first key
+  channelSearch.addEventListener('focus', () => { loadAllBouquets().catch(() => {}); });
+
+  // Fills the cache with every bouquet. Concurrent callers share the same run.
+  // onProgress fires whenever more bouquets have arrived.
+  let allBouquetsLoad = null;
+  const bouquetProgressListeners = new Set();
+  const notifyBouquetProgress = () => bouquetProgressListeners.forEach(listener => listener());
+
+  // The receiver can hand over all bouquets in one answer — on a box with ~200
+  // bouquets that is 2 s instead of the better part of a minute one by one.
+  async function fetchAllBouquetsAtOnce() {
+    const data = await apiFetch('/api/getallservices');
+    for (const bouquet of data.services || []) {
+      if (!channelCache.has(bouquet.servicereference)) {
+        channelCache.set(bouquet.servicereference, bouquet.subservices || []);
+      }
+    }
+    notifyBouquetProgress();
+  }
+
+  // Fallback for receivers without that call: a few bouquets at a time.
+  function fetchMissingBouquetsOneByOne() {
+    const pending = allBouquets.filter(b => !channelCache.has(b.ref));
+    const worker = async () => {
+      for (let next = pending.shift(); next; next = pending.shift()) {
+        // A bouquet that fails to load is simply missing from the results
+        await fetchBouquetServices(next.ref).catch(() => {});
+        notifyBouquetProgress();
+      }
+    };
+    return Promise.all(Array.from({ length: SEARCH_FETCH_PARALLEL }, worker));
+  }
+
+  function loadAllBouquets(onProgress) {
+    if (onProgress) bouquetProgressListeners.add(onProgress);
+    if (!allBouquetsLoad) {
+      allBouquetsLoad = fetchAllBouquetsAtOnce()
+        .catch(e => console.warn('All-bouquets request failed, loading one by one:', e.message))
+        .then(fetchMissingBouquetsOneByOne)
+        .finally(() => { allBouquetsLoad = null; });
+    }
+    const run = allBouquetsLoad;
+    if (onProgress) run.finally(() => bouquetProgressListeners.delete(onProgress)).catch(() => {});
+    return run;
+  }
+
+  function loadedBouquetCount() {
+    return allBouquets.filter(b => channelCache.has(b.ref)).length;
+  }
 
   async function runSearch(term) {
-    const q = term.trim().toLowerCase();
+    const generation = ++listGeneration;
+    const query = term.trim();
 
     // Empty search → restore current bouquet view
-    if (!q) {
+    if (!query) {
       const ref = bouquetSelect.value;
       if (ref) {
         loadChannels(ref);
       } else {
-        channelList.innerHTML = '<div class="list-placeholder">Please select a bouquet</div>';
+        channelList.innerHTML = `<div class="list-placeholder">${tr('Please select a bouquet')}</div>`;
       }
       return;
     }
 
-    // Abort any previous in-flight search
-    if (searchAbort) { searchAbort.aborted = true; }
-    const abort = { aborted: false };
-    searchAbort = abort;
+    const render = () => {
+      if (generation !== listGeneration) return;
+      const loaded = allBouquets.map(b => ({ ...b, services: channelCache.get(b.ref) }));
+      const result = searchChannels(loaded, query, SEARCH_RESULT_LIMIT);
+      renderSearchResults(result, query, loadedBouquetCount() < allBouquets.length);
+    };
 
-    channelList.innerHTML = '<div class="list-placeholder">Searching…</div>';
+    render(); // whatever is cached shows immediately
 
-    // Collect results: first search already-cached bouquets instantly,
-    // then fetch the rest in background and append as they arrive.
-    const results = []; // { svc, bouquetRef, bouquetName }
-
-    for (const { ref, name: bouquetName } of allBouquets) {
-      if (abort.aborted) return;
-
-      let services = channelCache.get(ref);
-      if (!services) {
-        try {
-          const data = await apiFetch(`/api/services?sRef=${encodeURIComponent(ref)}`);
-          services = data.services || [];
-          channelCache.set(ref, services);
-        } catch { continue; }
-      }
-      if (abort.aborted) return;
-
-      const matches = services.filter(s => s.servicename.toLowerCase().includes(q));
-      matches.forEach(svc => results.push({ svc, bouquetRef: ref, bouquetName }));
-
-      // Re-render after each bouquet so results appear progressively
-      renderSearchResults(results, q, term);
+    if (loadedBouquetCount() === allBouquets.length) return;
+    // Bouquets arrive in quick succession — repaint on a timer, not per bouquet
+    let dirty = false;
+    const repaint = setInterval(() => { if (dirty) { dirty = false; render(); } }, SEARCH_RERENDER_MS);
+    try {
+      await loadAllBouquets(() => { dirty = true; });
+    } finally {
+      clearInterval(repaint);
     }
+    render();
   }
 
-  function renderSearchResults(results, q, term) {
-    channelList.innerHTML = '';
+  function renderSearchResults(result, query, stillLoading) {
+    const fragment = document.createDocumentFragment();
+    const note = text => {
+      const el = document.createElement('div');
+      el.className = 'list-placeholder';
+      el.textContent = text;
+      return el;
+    };
 
-    if (results.length === 0) {
-      channelList.innerHTML = `<div class="list-placeholder">No results for "${escHtml(term)}"</div>`;
-      return;
+    for (const group of result.groups) {
+      fragment.appendChild(sectionLabel(group.bouquetName));
+      for (const svc of group.services) {
+        fragment.appendChild(searchResultItem(svc, group.bouquetRef, query));
+      }
     }
 
-    // Group by bouquet for rendering, but keep match order flat
-    let lastBouquet = null;
-    results.forEach(({ svc, bouquetRef, bouquetName }) => {
-      if (bouquetName !== lastBouquet) {
-        lastBouquet = bouquetName;
-        const sep = document.createElement('div');
-        sep.className = 'search-bouquet-label';
-        sep.textContent = bouquetName;
-        channelList.appendChild(sep);
-      }
+    if (stillLoading) {
+      fragment.appendChild(note(tr('Searching… ({loaded} / {total} bouquets)',
+        { loaded: loadedBouquetCount(), total: allBouquets.length })));
+    } else if (result.total === 0) {
+      fragment.appendChild(note(tr('No results for "{query}"', { query })));
+    }
+    if (result.total > result.shown) {
+      fragment.appendChild(note(
+        tr('Showing the first {shown} of {total} matches — keep typing to narrow it down',
+          { shown: result.shown, total: result.total })));
+    }
+    channelList.replaceChildren(fragment);
+  }
 
-      const item = document.createElement('div');
-      item.className = 'channel-item';
-      item.dataset.sref = svc.servicereference;
-      item.dataset.name = svc.servicename;
+  function searchResultItem(svc, bouquetRef, query) {
+    const item = document.createElement('div');
+    item.className = 'channel-item';
+    item.dataset.sref = svc.servicereference;
+    item.dataset.name = svc.servicename;
 
-      // Highlight matching part of name
-      const nameLower = svc.servicename.toLowerCase();
-      const idx = nameLower.indexOf(q);
-      let highlighted;
-      if (idx >= 0) {
-        highlighted = escHtml(svc.servicename.slice(0, idx))
-          + `<mark>${escHtml(svc.servicename.slice(idx, idx + q.length))}</mark>`
-          + escHtml(svc.servicename.slice(idx + q.length));
-      } else {
-        highlighted = escHtml(svc.servicename);
-      }
+    const { before, match, after } = splitMatch(svc.servicename, query);
+    item.innerHTML = `
+      ${piconImg(svc.servicereference)}
+      <span class="channel-name" style="padding-left:0">${escHtml(before)}<mark>${escHtml(match)}</mark>${escHtml(after)}</span>
+      <span class="channel-now" id="cnow-${sanitizeId(svc.servicereference)}"></span>
+    `;
 
-      item.innerHTML = `
-        ${piconImg(svc.servicereference)}
-        <span class="channel-name" style="padding-left:0">${highlighted}</span>
-        <span class="channel-now" id="cnow-${sanitizeId(svc.servicereference)}"></span>
-      `;
-
-      item.addEventListener('click', () => {
-        clearTimeout(item._tuneTimer);
-        item._tuneTimer = setTimeout(async () => {
-          // Switch bouquet in the select + cache, then tune
-          bouquetSelect.value = bouquetRef;
-          document.getElementById('channelSearch').value = '';
-          await loadChannels(bouquetRef);
-          // Find the rendered item for this sRef and mark active
-          const rendered = channelList.querySelector(`[data-sref="${CSS.escape(svc.servicereference)}"]`);
-          tuneChannel(svc.servicereference, svc.servicename, rendered);
-        }, 250);
-      });
-
-      channelList.appendChild(item);
+    item.addEventListener('click', () => {
+      clearTimeout(item._tuneTimer);
+      item._tuneTimer = setTimeout(async () => {
+        // Switch bouquet in the select + cache, then tune
+        bouquetSelect.value = bouquetRef;
+        localStorage.setItem('lastBouquet', bouquetRef);
+        channelSearch.value = '';
+        await loadChannels(bouquetRef);
+        // Find the rendered item for this sRef and mark active
+        const rendered = channelList.querySelector(`[data-sref="${CSS.escape(svc.servicereference)}"]`);
+        if (rendered) rendered.scrollIntoView({ block: 'center' });
+        tuneChannel(svc.servicereference, svc.servicename, rendered);
+      }, 250);
     });
+    return item;
   }
 
   // ─── EPG cache ────────────────────────────────────────────────────────────
@@ -887,7 +982,7 @@
         if (data?.fatal) {
           console.warn('HLS.js fatal error, trying mpegts fallback');
           if (onFatalFallback) onFatalFallback();
-          else showVideoError('HLS playback error. Please retry channel.');
+          else showVideoError(tr('HLS playback error. Please retry channel.'));
         }
       });
       return;
@@ -921,7 +1016,7 @@
   function tryMpegtsPlayback(sRef) {
     const mpegtsAvailable = typeof mpegts !== 'undefined' && mpegts.isSupported();
     if (!mpegtsAvailable) {
-      showVideoError('Stream cannot be played on this browser. Try Chrome or Firefox.');
+      showVideoError(tr('Stream cannot be played on this browser. Try Chrome or Firefox.'));
       return;
     }
     const streamUrl = `${window.location.origin}/stream?sRef=${encodeURIComponent(sRef)}`;
@@ -945,9 +1040,9 @@
       console.error('mpegts error:', errType, errDetail);
       bufferingSpinner.classList.remove('visible');
       if (errType === mpegts.ErrorTypes.MEDIA_ERROR) {
-        showVideoError('Codec not supported — this channel may broadcast in HEVC/H.265. Try installing "HEVC Video Extensions" from the Microsoft Store, or use Google Chrome.');
+        showVideoError(tr('Codec not supported — this channel may broadcast in HEVC/H.265. Try installing "HEVC Video Extensions" from the Microsoft Store, or use Google Chrome.'));
       } else if (errType === mpegts.ErrorTypes.NETWORK_ERROR) {
-        showVideoError('Stream unavailable — check that the receiver is on and reachable.');
+        showVideoError(tr('Stream unavailable — check that the receiver is on and reachable.'));
       }
     });
   }
@@ -1007,7 +1102,7 @@
   // silent = periodic refresh: no "Loading…" flash, and a stale cache entry falls back to old data on error
   async function loadEpgPanel(sRef, channelName, { silent = false } = {}) {
     if (!silent) {
-      epgContent.innerHTML = '<div class="epg-empty">Loading EPG…</div>';
+      epgContent.innerHTML = `<div class="epg-empty">${tr('Loading EPG…')}</div>`;
       nowPlaying.style.display = 'none';
     }
 
@@ -1026,7 +1121,7 @@
       }
 
       if (events.length === 0) {
-        epgContent.innerHTML = '<div class="epg-empty">No EPG data available</div>';
+        epgContent.innerHTML = `<div class="epg-empty">${tr('No EPG data available')}</div>`;
         nowPlaying.style.display = 'none';
         return;
       }
@@ -1063,7 +1158,7 @@
       });
       if (!foundCurrent) nowPlaying.style.display = 'none';
     } catch (e) {
-      epgContent.innerHTML = `<div class="epg-empty">Error: ${escHtml(e.message)}</div>`;
+      epgContent.innerHTML = `<div class="epg-empty">${escHtml(tr('Error: {message}', { message: e.message }))}</div>`;
     }
   }
 
@@ -1135,7 +1230,7 @@
   }
 
   function fmtTime(date) {
-    return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString(I18n.getLocale(), { hour: '2-digit', minute: '2-digit' });
   }
 
   function sanitizeId(str) {
@@ -1157,7 +1252,7 @@
   function hideVideoError() {
     videoOverlay.classList.add('hidden');
     videoOverlay.querySelector('.overlay-icon').textContent = '▶';
-    videoOverlay.querySelector('.overlay-text').textContent = 'Select a channel';
+    videoOverlay.querySelector('.overlay-text').textContent = tr('Select a channel');
   }
 
   // ─── Keyboard shortcuts ───────────────────────────────────────────────────
@@ -1197,19 +1292,19 @@
       case 'M': {
         e.preventDefault();
         videoEl.muted = !videoEl.muted;
-        showOsd(videoEl.muted ? '🔇 Mute' : '🔊 Unmute');
+        showOsd(videoEl.muted ? tr('🔇 Mute') : tr('🔊 Unmute'));
         break;
       }
       case 'ArrowLeft': {
         e.preventDefault();
         videoEl.volume = Math.max(0, +(videoEl.volume - 0.1).toFixed(1));
-        showOsd(`Lautstärke: ${Math.round(videoEl.volume * 100)}%`);
+        showOsd(tr('Volume: {percent}%', { percent: Math.round(videoEl.volume * 100) }));
         break;
       }
       case 'ArrowRight': {
         e.preventDefault();
         videoEl.volume = Math.min(1, +(videoEl.volume + 0.1).toFixed(1));
-        showOsd(`Lautstärke: ${Math.round(videoEl.volume * 100)}%`);
+        showOsd(tr('Volume: {percent}%', { percent: Math.round(videoEl.volume * 100) }));
         break;
       }
       case 'ArrowDown': {
@@ -1284,7 +1379,7 @@
         const { epochMs, level, msg } = JSON.parse(e.data);
         const line = document.createElement('div');
         line.className = `log-line log-${level}`;
-        const time = new Date(epochMs).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const time = new Date(epochMs).toLocaleTimeString(I18n.getLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         line.innerHTML = `<span class="log-ts">${time}</span>${escHtml(msg)}`;
         logBody.appendChild(line);
         while (logBody.children.length > MAX_LOG_LINES) logBody.removeChild(logBody.firstChild);
@@ -1340,20 +1435,20 @@
   let allRecordings = [];
 
   async function loadRecordings() {
-    recList.innerHTML = '<div class="list-placeholder">Lade Aufnahmen…</div>';
+    recList.innerHTML = `<div class="list-placeholder">${tr('Loading recordings…')}</div>`;
     try {
       const data = await apiFetch('/api/recordings');
       allRecordings = (data.movies || []).filter(m => m.servicereference || m.filename);
       recordingsLoaded = true;
       renderRecordings(allRecordings);
     } catch (err) {
-      recList.innerHTML = `<div class="list-placeholder">Fehler: ${escHtml(err.message)}</div>`;
+      recList.innerHTML = `<div class="list-placeholder">${escHtml(tr('Error: {message}', { message: err.message }))}</div>`;
     }
   }
 
   function renderRecordings(movies) {
     if (movies.length === 0) {
-      recList.innerHTML = '<div class="list-placeholder">Keine Aufnahmen</div>';
+      recList.innerHTML = `<div class="list-placeholder">${tr('No recordings')}</div>`;
       return;
     }
     recList.innerHTML = '';
@@ -1469,13 +1564,13 @@
         }
       })();
     } else {
-      showVideoError('Recordings require MSE support (Chrome/Firefox/Edge).');
+      showVideoError(tr('Recordings require MSE support (Chrome/Firefox/Edge).'));
     }
 
     nowPlaying.style.display = 'flex';
     npChannel.innerHTML = `<span>${escHtml(svc || name)}</span>`;
     npTitle.textContent = name;
-    npTime.textContent = len ? `Dauer: ${len}` : '';
+    npTime.textContent = len ? tr('Duration: {length}', { length: len }) : '';
     document.getElementById('npProgress').style.width = '0';
 
     // Show recording info in EPG panel
@@ -1598,7 +1693,7 @@
   if (mainDot && mobileDot) {
     const syncDot = () => {
       mobileDot.className = mainDot.className;
-      mobileLabel.textContent = mobileDot.classList.contains('online') ? 'Receiver online' : 'Receiver offline';
+      mobileLabel.textContent = mobileDot.classList.contains('online') ? tr('Receiver online') : tr('Receiver offline');
     };
     new MutationObserver(syncDot).observe(mainDot, { attributes: true });
   }

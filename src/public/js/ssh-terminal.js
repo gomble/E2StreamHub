@@ -86,7 +86,7 @@
 
     ws.onopen = () => {
       connected = true;
-      term?.writeln('\x1b[32mConnected to receiver.\x1b[0m\r');
+      term?.writeln(`\x1b[32m${tr('Connected to receiver.')}\x1b[0m\r`);
       if (fitAddon) fitAddon.fit();
       if (term) {
         ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
@@ -99,7 +99,7 @@
         if (msg.type === 'data') {
           term?.write(msg.data);
         } else if (msg.type === 'error') {
-          term?.writeln(`\r\n\x1b[31mError: ${msg.message}\x1b[0m`);
+          term?.writeln(`\r\n\x1b[31m${tr('Error: {message}', { message: msg.message })}\x1b[0m`);
         }
       } catch {
         term?.write(evt.data);
@@ -108,7 +108,7 @@
 
     ws.onclose = () => {
       connected = false;
-      term?.writeln('\r\n\x1b[33mDisconnected. Click "Reconnect" or reopen terminal.\x1b[0m');
+      term?.writeln(`\r\n\x1b[33m${tr('Disconnected. Click "Reconnect" or reopen terminal.')}\x1b[0m`);
     };
 
     ws.onerror = () => {
@@ -120,7 +120,7 @@
     if (ws) { ws.close(); ws = null; }
     connected = false;
     term?.clear();
-    term?.writeln('\x1b[33mReconnecting…\x1b[0m');
+    term?.writeln(`\x1b[33m${tr('Reconnecting…')}\x1b[0m`);
     connect();
   });
 
@@ -145,7 +145,7 @@
             data.output.split('\n').forEach(line => term?.writeln(line));
           }
           if (!data.ok) {
-            term?.writeln('\x1b[31mFailed.\x1b[0m');
+            term?.writeln(`\x1b[31m${tr('Failed.')}\x1b[0m`);
           }
         })
         .catch(err => term?.writeln(`\r\n\x1b[31m${err.message}\x1b[0m`));
