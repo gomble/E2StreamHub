@@ -4,8 +4,29 @@ const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const {
-  classifyFirstBytes, probeSource, playerErrorFor, RECEIVER_NOT_DELIVERING, RECEIVER_UNREACHABLE,
+  classifyFirstBytes, probeSource, playerErrorFor, noVideoDeadlineMs,
+  RECEIVER_NOT_DELIVERING, RECEIVER_UNREACHABLE,
 } = require('../src/lib/receiver-probe');
+
+// ── noVideoDeadlineMs ───────────────────────────────────────────────────────
+
+test('the no-video deadline is the analyze duration plus a grace period', () => {
+  assert.equal(noVideoDeadlineMs('2000000'), 7000);
+});
+
+test('a long configured analyze duration pushes the deadline out', () => {
+  assert.equal(noVideoDeadlineMs('10000000'), 15000);
+});
+
+test('the deadline accepts a number as well as the stored text', () => {
+  assert.equal(noVideoDeadlineMs(2000000), 7000);
+});
+
+test('an unusable analyze duration falls back to the ffmpeg default of 5 s', () => {
+  for (const value of ['', 'abc', '0', '-5', undefined]) {
+    assert.equal(noVideoDeadlineMs(value), 10000, String(value));
+  }
+});
 const { getFreePort } = require('./helpers/server');
 
 // ── classifyFirstBytes ──────────────────────────────────────────────────────

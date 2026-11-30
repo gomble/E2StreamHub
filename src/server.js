@@ -1699,7 +1699,7 @@ app.get('/stream', requireAuth, async (req, res) => {
 // tuner (IPTV channels need none).
 const { createStreamSlots, viewerKey } = require('./lib/stream-slots');
 const fmp4Slots = createStreamSlots();
-const { probeSource, playerErrorFor } = require('./lib/receiver-probe');
+const { probeSource, playerErrorFor, noVideoDeadlineMs } = require('./lib/receiver-probe');
 // A channel switch can fail once or twice while the receiver is still closing
 // the previous stream; only failures after that are worth diagnosing.
 const DIAGNOSE_FROM_ATTEMPT = 2;
@@ -1873,6 +1873,19 @@ async function streamFmp4(req, res, sRef, slot) {
     ff.stdout.pipe(res, { end: false });
     ff.stdout.once('data', () => { deliveredVideo = true; });
 
+    // ffmpeg does not give up on a receiver that refuses the channel: it
+    // reconnects every couple of seconds for as long as the viewer waits. So
+    // when no picture has arrived by the time one was due, check the receiver
+    // directly and end the attempt if it is not going to deliver.
+    let diagnosis = null;
+    const noVideoTimer = setTimeout(async () => {
+      if (!isReceiverSource || deliveredVideo || clientGone) return;
+      const problem = playerErrorFor(await probeSource(sourceUrl));
+      if (!problem || deliveredVideo || clientGone) return;
+      diagnosis = problem;
+      ff.kill('SIGTERM');
+    }, noVideoDeadlineMs(FFMPEG_ANALYZEDURATION));
+
     const logStderr = makeStderrLogger('ffmpeg(fmp4)');
     ff.stderr.on('data', d => {
       const msg = d.toString().trim();
@@ -1889,6 +1902,12 @@ async function streamFmp4(req, res, sRef, slot) {
     });
 
     slot.detach(ff);
+    clearTimeout(noVideoTimer);
+
+    if (diagnosis && !res.headersSent && !clientGone) {
+      console.warn(`fMP4 ${sRef}: ${diagnosis.body.code}`);
+      return res.status(diagnosis.status).json(diagnosis.body);
+    }
 
     // Exit 255 = SIGTERM (normal stop by client or channel switch) → don't retry
     if (exitCode === 255 || clientGone || res.writableEnded) break;

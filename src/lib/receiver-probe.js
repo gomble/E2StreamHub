@@ -81,6 +81,23 @@ function playerErrorFor(verdict) {
   return null;
 }
 
+/**
+ * How long to wait for the first video before checking on the receiver.
+ *
+ * ffmpeg delivers nothing until it has analysed the stream for the configured
+ * time, plus roughly a second to tune and a second to encode the first
+ * fragment (measured: 3–5 s to first picture with a 2 s analyze duration).
+ *
+ * @param {string | number} analyzeDurationMicros The FFMPEG_ANALYZEDURATION setting.
+ * @returns {number} milliseconds
+ */
+function noVideoDeadlineMs(analyzeDurationMicros) {
+  const analyzeMs = Number(analyzeDurationMicros) / 1000;
+  const expected = Number.isFinite(analyzeMs) && analyzeMs > 0 ? analyzeMs : 5000; // ffmpeg's own default
+  return Math.round(expected + NO_VIDEO_GRACE_MS);
+}
+const NO_VIDEO_GRACE_MS = 5000;
+
 // Shown to the user as they are (and translated by the page), so they say
 // what is known and no more: the receiver does not tell us why.
 const RECEIVER_NOT_DELIVERING =
@@ -89,5 +106,6 @@ const RECEIVER_NOT_DELIVERING =
 const RECEIVER_UNREACHABLE = 'The receiver cannot be reached. Check that it is switched on.';
 
 module.exports = {
-  classifyFirstBytes, probeSource, playerErrorFor, RECEIVER_NOT_DELIVERING, RECEIVER_UNREACHABLE,
+  classifyFirstBytes, probeSource, playerErrorFor, noVideoDeadlineMs,
+  RECEIVER_NOT_DELIVERING, RECEIVER_UNREACHABLE,
 };
