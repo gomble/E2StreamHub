@@ -505,7 +505,10 @@ function buildHlsArgs(sourceUrl, programNum, outPlaylist) {
   const args = [
     '-hide_banner',
     '-loglevel', 'warning',
-    '-fflags', '+nobuffer+genpts+discardcorrupt',
+    // No "nobuffer" here: it discards what was read while ffmpeg analysed the
+    // input, and the audio is lost with it. The first segment then announces
+    // an audio track without a single audio packet, which strict players reject.
+    '-fflags', '+genpts+discardcorrupt',
     '-err_detect', 'ignore_err',
     '-max_error_rate', '1.0',      // tolerate all decode errors; never crash on corrupt stream
     '-probesize', FFMPEG_PROBESIZE,
