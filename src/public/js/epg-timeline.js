@@ -62,7 +62,9 @@
 
     try {
       const svcData = await window._app.apiFetch(`/api/services?sRef=${encodeURIComponent(bRef)}`);
-      const services = (svcData.services || []).slice(0, 50);
+      // Markers and numbering placeholders have no programmes — without this
+      // filter a bouquet that starts with placeholders shows an empty guide.
+      const services = (svcData.services || []).filter(window.ChannelList.isChannel).slice(0, 50);
 
       if (services.length === 0) {
         epgGuide.innerHTML = '<div class="epg-guide-placeholder">No channels in bouquet</div>';
