@@ -193,7 +193,7 @@ try {
 app.use(compression({ filter: (req, res) => req.path !== '/api/logs' && compression.filter(req, res) }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(
+const sessionMiddleware = (
   session({
     secret: SESSION_SECRET,
     resave: false,
@@ -201,6 +201,9 @@ app.use(
     cookie: { maxAge: 24 * 60 * 60 * 1000 },
   })
 );
+// Kept as a value so the WebSocket upgrade handler can run it too — upgrade
+// requests bypass the Express middleware chain.
+app.use(sessionMiddleware);
 
 // ─── Setup routes ────────────────────────────────────────────────────────────
 
@@ -2074,6 +2077,7 @@ app.get('*', (req, res) => {
 // ─── Start ────────────────────────────────────────────────────────────────────
 
 const WebSocket = require('ws');
+const { isAllowedWebSocketOrigin } = require('./lib/ws-auth');
 
 const server = app.listen(PORT, () => {
   console.log(`E2StreamHub running on http://0.0.0.0:${PORT}`);
@@ -2081,7 +2085,37 @@ const server = app.listen(PORT, () => {
 });
 
 // ─── WebSocket SSH Terminal ──────────────────────────────────────────────────
-const wss = new WebSocket.Server({ server, path: '/ws/ssh' });
+// noServer: the upgrade is only handed to ws after the login session and the
+// request origin have been checked. This socket is a shell on the receiver.
+const SSH_WS_PATH = '/ws/ssh';
+const wss = new WebSocket.Server({ noServer: true });
+
+function rejectUpgrade(socket, status, reason) {
+  const head = [`HTTP/1.1 ${status} ${reason}`, 'Connection: close', 'Content-Length: 0'];
+  // end() flushes the response before closing; destroy() could drop it.
+  socket.end(head.join('\r\n') + '\r\n\r\n');
+}
+
+server.on('upgrade', (req, socket, head) => {
+  socket.on('error', () => socket.destroy());
+
+  const pathname = new URL(req.url, 'http://localhost').pathname;
+  if (pathname !== SSH_WS_PATH) return rejectUpgrade(socket, 404, 'Not Found');
+  if (!isAllowedWebSocketOrigin(req.headers)) {
+    console.warn(`[ssh-ws] rejected cross-origin connection from ${req.headers.origin}`);
+    return rejectUpgrade(socket, 403, 'Forbidden');
+  }
+
+  // express-session only reads the cookie here; the empty response object is
+  // enough because an upgrade never sends a normal HTTP response.
+  sessionMiddleware(req, {}, () => {
+    if (needsSetup || !req.session || !req.session.authenticated) {
+      console.warn('[ssh-ws] rejected connection without a login session');
+      return rejectUpgrade(socket, 401, 'Unauthorized');
+    }
+    wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+  });
+});
 
 wss.on('connection', (ws, req) => {
   if (!ENIGMA2_USER) {
