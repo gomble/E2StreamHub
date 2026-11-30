@@ -1923,6 +1923,14 @@ app.get('/api/picondir', requireAuth, async (req, res) => {
 
 // ─── SFTP File Browser API ───────────────────────────────────────────────────
 
+const { shellCommand, attachmentDisposition } = require('./lib/shell');
+
+// Paths end up as shell arguments on the receiver: only non-empty strings
+// without NUL bytes can be quoted safely (see lib/shell.js).
+function isUsablePath(value) {
+  return typeof value === 'string' && value.length > 0 && !value.includes('\0');
+}
+
 app.get('/api/files/ls', requireAuth, async (req, res) => {
   const dir = req.query.path || '/';
   let conn;
@@ -1979,9 +1987,9 @@ app.post('/api/files/write', requireAuth, async (req, res) => {
 
 app.post('/api/files/mkdir', requireAuth, async (req, res) => {
   const { path: dirPath } = req.body;
-  if (!dirPath) return res.status(400).json({ error: 'path required' });
+  if (!isUsablePath(dirPath)) return res.status(400).json({ error: 'path required' });
   try {
-    await sshExec(`mkdir -p "${dirPath}"`);
+    await sshExec(shellCommand('mkdir -p', dirPath));
     res.json({ ok: true });
   } catch (e) {
     res.status(502).json({ error: e.message });
@@ -1990,9 +1998,11 @@ app.post('/api/files/mkdir', requireAuth, async (req, res) => {
 
 app.post('/api/files/delete', requireAuth, async (req, res) => {
   const { path: targetPath } = req.body;
-  if (!targetPath || targetPath === '/') return res.status(400).json({ error: 'invalid path' });
+  if (!isUsablePath(targetPath) || /^\/+$/.test(targetPath)) {
+    return res.status(400).json({ error: 'invalid path' });
+  }
   try {
-    await sshExec(`rm -rf "${targetPath}"`);
+    await sshExec(shellCommand('rm -rf', targetPath));
     res.json({ ok: true });
   } catch (e) {
     res.status(502).json({ error: e.message });
@@ -2001,9 +2011,11 @@ app.post('/api/files/delete', requireAuth, async (req, res) => {
 
 app.post('/api/files/rename', requireAuth, async (req, res) => {
   const { from, to } = req.body;
-  if (!from || !to) return res.status(400).json({ error: 'from and to required' });
+  if (!isUsablePath(from) || !isUsablePath(to)) {
+    return res.status(400).json({ error: 'from and to required' });
+  }
   try {
-    await sshExec(`mv "${from}" "${to}"`);
+    await sshExec(shellCommand('mv', from, to));
     res.json({ ok: true });
   } catch (e) {
     res.status(502).json({ error: e.message });
@@ -2012,9 +2024,11 @@ app.post('/api/files/rename', requireAuth, async (req, res) => {
 
 app.post('/api/files/copy', requireAuth, async (req, res) => {
   const { from, to } = req.body;
-  if (!from || !to) return res.status(400).json({ error: 'from and to required' });
+  if (!isUsablePath(from) || !isUsablePath(to)) {
+    return res.status(400).json({ error: 'from and to required' });
+  }
   try {
-    await sshExec(`cp -r "${from}" "${to}"`);
+    await sshExec(shellCommand('cp -r', from, to));
     res.json({ ok: true });
   } catch (e) {
     res.status(502).json({ error: e.message });
@@ -2030,8 +2044,8 @@ app.get('/api/files/download', requireAuth, async (req, res) => {
     const sftp = await new Promise((resolve, reject) => {
       conn.sftp((err, s) => err ? reject(err) : resolve(s));
     });
-    const basename = filePath.split('/').pop();
-    res.setHeader('Content-Disposition', `attachment; filename="${basename}"`);
+    const basename = String(filePath).split('/').pop();
+    res.setHeader('Content-Disposition', attachmentDisposition(basename));
     res.setHeader('Content-Type', 'application/octet-stream');
     const stream = sftp.createReadStream(filePath);
     stream.on('error', e => { conn.end(); if (!res.headersSent) res.status(502).json({ error: e.message }); });
