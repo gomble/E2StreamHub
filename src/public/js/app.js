@@ -14,6 +14,9 @@
   let hlsSessionId = null;
   let fmp4Abort = null;     // AbortController for the primary fMP4 stream
   let fmp4Generation = 0;   // bumped on every (re)start — stale async work bails out
+  // Tells the server which open page a stream belongs to, so starting a channel
+  // here replaces this page's stream and nobody else's. Not a secret.
+  const viewerId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
   let currentSRef = null;
   let currentChannelName = null;
   let epgRefreshTimer = null;
@@ -784,7 +787,7 @@
     (async () => {
       let reason = 'stream ended';
       try {
-        const resp = await fetch(`/stream-fmp4?sRef=${encodeURIComponent(sRef)}`, {
+        const resp = await fetch(`/stream-fmp4?sRef=${encodeURIComponent(sRef)}&client=${viewerId}`, {
           signal: abort.signal,
         });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
