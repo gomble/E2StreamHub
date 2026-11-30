@@ -8,7 +8,7 @@ Stream live TV, browse the EPG, manage bouquets, control your receiver, run SSH 
 
 [![Docker Hub](https://img.shields.io/docker/pulls/gomble59/e2streamhub?logo=docker&logoColor=white&label=Docker%20Hub&color=2496ED)](https://hub.docker.com/r/gomble59/e2streamhub)
 [![Docker Image Size](https://img.shields.io/docker/image-size/gomble59/e2streamhub/latest?logo=docker&logoColor=white&color=2496ED)](https://hub.docker.com/r/gomble59/e2streamhub)
-[![Node.js](https://img.shields.io/badge/Node.js-20-339933?logo=node.js&logoColor=white)](#%EF%B8%8F-tech-stack)
+[![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white)](#%EF%B8%8F-tech-stack)
 [![License](https://img.shields.io/badge/license-Custom%20%E2%80%93%20see%20LICENSE-orange)](#)
 
 <br/>
@@ -321,13 +321,13 @@ Browser ◄──────────────── chunked HTTP ◄─�
 
 | Layer | Technology |
 |---|---|
-| Backend | Node.js 20, Express 4, axios, ssh2, ws, compression |
+| Backend | Node.js 24, Express 4, axios, ssh2, ws, compression |
 | Transcoding | ffmpeg — H.264 + AAC → fMP4 |
 | Frontend | Vanilla HTML5 / CSS3 / JavaScript (no frameworks) |
 | Video Playback | MSE (native), mpegts.js, hls.js |
 | SSH Terminal | xterm.js + WebSocket |
 | Drag & Drop | Sortable.js |
-| Container | Docker — node:20-alpine + ffmpeg |
+| Container | Docker — node:24-alpine + ffmpeg, runs as non-root |
 
 ---
 
@@ -337,6 +337,18 @@ Browser ◄──────────────── chunked HTTP ◄─�
 - An Enigma2 receiver with **OpenWebif** installed and reachable on the network
 - SSH enabled on the receiver (for Terminal & File Browser features)
 - Port `2000` accessible on the host (configurable)
+
+---
+
+## 🐳 Container notes
+
+- **Runs unprivileged.** The container starts as root only to make the data volume writable, then
+  runs the app as the `node` user (uid 1000). A volume created by an older image is adopted automatically.
+- **Custom user.** If you start it with your own user (`docker run --user`, `user:` in compose), the
+  folder mounted at `/app/data` must already be writable for that user.
+- **Health check.** The image reports healthy while `GET /healthz` answers. It only says that the app
+  itself is running; it stays healthy when the receiver is switched off.
+- **Reproducible builds.** Dependencies are installed from `package-lock.json` with `npm ci`.
 
 ---
 

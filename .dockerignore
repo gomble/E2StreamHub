@@ -1,0 +1,13 @@
+# Keeps the build context small and local state out of the image.
+.git
+.github
+node_modules
+data
+hls-sessions
+test
+docs
+*.md
+.env
+.env.*
+!.env.example
+*.log
