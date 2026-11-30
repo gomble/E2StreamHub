@@ -80,8 +80,8 @@
 <div class="view active" id="viewPlayer">
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-tabs">
-      <button class="sidebar-tab active" data-sidebar="channels">Kanäle</button>
-      <button class="sidebar-tab" data-sidebar="recordings">Aufnahmen</button>
+      <button class="sidebar-tab active" data-sidebar="channels">Channels</button>
+      <button class="sidebar-tab" data-sidebar="recordings">Recordings</button>
     </div>
     <div class="sidebar-panel active" id="sidebarChannels">
       <div class="sidebar-header">
@@ -96,10 +96,10 @@
     </div>
     <div class="sidebar-panel" id="sidebarRecordings">
       <div class="sidebar-header">
-        <input class="channel-search" id="recSearch" type="search" placeholder="Aufnahme suchen…" autocomplete="off" />
+        <input class="channel-search" id="recSearch" type="search" placeholder="Search recordings…" autocomplete="off" />
       </div>
       <div class="channel-list" id="recList">
-        <div class="list-placeholder">Lade Aufnahmen…</div>
+        <div class="list-placeholder">Loading recordings…</div>
       </div>
     </div>
   </aside>
@@ -157,19 +157,19 @@
           <option value="">Select bouquet…</option>
         </select>
         <button class="btn-secondary" id="epgLoadBtn">Load EPG</button>
-        <select class="epg-zoom-select" id="epgZoomSelect" title="Sichtbarer Zeitbereich">
-          <option value="2" selected>2 Std.</option>
-          <option value="3">3 Std.</option>
-          <option value="6">6 Std.</option>
-          <option value="12">12 Std.</option>
-          <option value="24">24 Std.</option>
+        <select class="epg-zoom-select" id="epgZoomSelect" title="Visible time range">
+          <option value="2" selected>2 h</option>
+          <option value="3">3 h</option>
+          <option value="6">6 h</option>
+          <option value="12">12 h</option>
+          <option value="24">24 h</option>
         </select>
       </div>
       <div class="epg-time-nav">
         <button class="btn-icon" id="epgPrevBtn">◀</button>
         <span class="epg-time-range" id="epgTimeRange"></span>
         <button class="btn-icon" id="epgNextBtn">▶</button>
-        <button class="btn-secondary" id="epgNowBtn">Jetzt</button>
+        <button class="btn-secondary" id="epgNowBtn">Now</button>
       </div>
       <button class="epg-overlay-close" id="epgCloseBtn" title="Close">✕</button>
     </div>
@@ -192,9 +192,9 @@
       </div>
       <div class="editor-header-center">
         <select class="bouquet-select editor-bq-select" id="editorBouquetSelect">
-          <option value="">Bouquet wählen…</option>
+          <option value="">Select bouquet…</option>
         </select>
-        <button class="btn-secondary" id="editorNewBouquetBtn">+ Neu</button>
+        <button class="btn-secondary" id="editorNewBouquetBtn">+ New</button>
       </div>
       <div class="editor-header-right">
         <span class="editor-status" id="editorStatus"></span>
@@ -247,11 +247,11 @@
     <!-- Marker dialog -->
     <div class="ed-dialog" id="edMarkerDialog">
       <div class="ed-dialog-inner">
-        <div class="ed-dialog-title">Marker hinzufügen</div>
-        <input class="ed-dialog-input" id="edMarkerInput" type="text" placeholder="z.B. HD Sender" maxlength="60" />
+        <div class="ed-dialog-title">Add marker</div>
+        <input class="ed-dialog-input" id="edMarkerInput" type="text" placeholder="e.g. HD channels" maxlength="60" />
         <div class="ed-dialog-actions">
-          <button class="btn-secondary" id="edMarkerCancel">Abbrechen</button>
-          <button class="btn-accent" id="edMarkerConfirm">Hinzufügen</button>
+          <button class="btn-secondary" id="edMarkerCancel">Cancel</button>
+          <button class="btn-accent" id="edMarkerConfirm">Add</button>
         </div>
       </div>
     </div>
@@ -259,11 +259,11 @@
     <!-- New bouquet dialog -->
     <div class="ed-dialog" id="edNewBqDialog">
       <div class="ed-dialog-inner">
-        <div class="ed-dialog-title">Neues Bouquet erstellen</div>
+        <div class="ed-dialog-title">Create new bouquet</div>
         <input class="ed-dialog-input" id="edNewBqInput" type="text" placeholder="Bouquet Name" maxlength="60" />
         <div class="ed-dialog-actions">
-          <button class="btn-secondary" id="edNewBqCancel">Abbrechen</button>
-          <button class="btn-accent" id="edNewBqConfirm">Erstellen</button>
+          <button class="btn-secondary" id="edNewBqCancel">Cancel</button>
+          <button class="btn-accent" id="edNewBqConfirm">Create</button>
         </div>
       </div>
     </div>
@@ -283,7 +283,7 @@
     <div class="modal-desc" id="evtModalShort"></div>
     <div class="modal-longdesc" id="evtModalLong"></div>
     <div class="modal-actions">
-      <button class="btn-secondary" id="evtModalTuneBtn">▶ Kanal einschalten</button>
+      <button class="btn-secondary" id="evtModalTuneBtn">▶ Tune to channel</button>
     </div>
   </div>
 </div>
@@ -308,9 +308,9 @@
           <div class="rcv-info-item"><span class="rcv-label">Kernel</span><span class="rcv-value" id="rcvKernel">–</span></div>
           <div class="rcv-info-item"><span class="rcv-label">Uptime</span><span class="rcv-value" id="rcvUptime">–</span></div>
           <div class="rcv-info-item"><span class="rcv-label">Tuner</span><span class="rcv-value" id="rcvTuners">–</span></div>
-          <div class="rcv-info-item"><span class="rcv-label">Netzwerk</span><span class="rcv-value" id="rcvNetwork">–</span></div>
+          <div class="rcv-info-item"><span class="rcv-label">Network</span><span class="rcv-value" id="rcvNetwork">–</span></div>
           <div class="rcv-info-item"><span class="rcv-label">HDD</span><span class="rcv-value" id="rcvHdd">–</span></div>
-          <div class="rcv-info-item"><span class="rcv-label">Aktueller Kanal</span><span class="rcv-value" id="rcvCurrentCh">–</span></div>
+          <div class="rcv-info-item"><span class="rcv-label">Current channel</span><span class="rcv-value" id="rcvCurrentCh">–</span></div>
         </div>
       </section>
 
@@ -329,15 +329,15 @@
         <h3 class="rcv-section-title">Power</h3>
         <div class="rcv-btn-row">
           <button class="btn-secondary rcv-btn" data-power="0" title="Toggle Standby">Standby</button>
-          <button class="btn-secondary rcv-btn" data-power="2" title="Reboot receiver">Neustart</button>
+          <button class="btn-secondary rcv-btn" data-power="2" title="Reboot receiver">Reboot</button>
           <button class="btn-secondary rcv-btn rcv-btn-danger" data-power="1" title="Deep Standby">Deep Standby</button>
-          <button class="btn-secondary rcv-btn rcv-btn-danger" data-power="3" title="Restart Enigma2 GUI">GUI Neustart</button>
+          <button class="btn-secondary rcv-btn rcv-btn-danger" data-power="3" title="Restart Enigma2 GUI">GUI Restart</button>
         </div>
       </section>
 
       <!-- Volume -->
       <section class="rcv-section">
-        <h3 class="rcv-section-title">Lautstärke</h3>
+        <h3 class="rcv-section-title">Volume</h3>
         <div class="rcv-volume-row">
           <button class="btn-icon rcv-vol-btn" id="rcvVolDown">−</button>
           <div class="rcv-vol-track">
@@ -365,15 +365,15 @@
             <option value="standby">Standby</option>
             <option value="shutdown">Deep Standby</option>
           </select>
-          <button class="btn-secondary" id="rcvSleepSet">Aktivieren</button>
-          <button class="btn-secondary" id="rcvSleepOff">Deaktivieren</button>
+          <button class="btn-secondary" id="rcvSleepSet">Enable</button>
+          <button class="btn-secondary" id="rcvSleepOff">Disable</button>
           <span class="rcv-sleep-status" id="rcvSleepStatus"></span>
         </div>
       </section>
 
       <!-- Remote Control -->
       <section class="rcv-section">
-        <h3 class="rcv-section-title">Fernbedienung</h3>
+        <h3 class="rcv-section-title">Remote control</h3>
         <div class="rcv-remote-wrap">
           <div class="rcv-remote">
             <!-- Power / Mute -->
@@ -461,16 +461,16 @@
 
       <!-- Send Message -->
       <section class="rcv-section">
-        <h3 class="rcv-section-title">Nachricht senden</h3>
+        <h3 class="rcv-section-title">Send message</h3>
         <div class="rcv-msg-row">
-          <input class="channel-search rcv-msg-input" id="rcvMsgInput" type="text" placeholder="Nachricht an den Receiver…" maxlength="200" />
+          <input class="channel-search rcv-msg-input" id="rcvMsgInput" type="text" placeholder="Message to the receiver…" maxlength="200" />
           <select class="bouquet-select rcv-msg-type" id="rcvMsgType" style="width:auto">
-            <option value="1">Ja/Nein</option>
+            <option value="1">Yes/No</option>
             <option value="2">Info</option>
-            <option value="3">Nachricht</option>
-            <option value="0">Warnung</option>
+            <option value="3">Message</option>
+            <option value="0">Warning</option>
           </select>
-          <button class="btn-secondary" id="rcvMsgSend">Senden</button>
+          <button class="btn-secondary" id="rcvMsgSend">Send</button>
         </div>
       </section>
 
@@ -478,19 +478,19 @@
       <section class="rcv-section">
         <h3 class="rcv-section-title">Timer</h3>
         <div class="rcv-timer-actions">
-          <button class="btn-secondary" id="rcvTimerRefresh">Aktualisieren</button>
-          <button class="btn-secondary" id="rcvTimerCleanup">Abgelaufene löschen</button>
+          <button class="btn-secondary" id="rcvTimerRefresh">Refresh</button>
+          <button class="btn-secondary" id="rcvTimerCleanup">Delete expired</button>
         </div>
         <div class="rcv-timer-list" id="rcvTimerList">
-          <div class="list-placeholder">Lade Timer…</div>
+          <div class="list-placeholder">Loading timers…</div>
         </div>
       </section>
 
       <!-- Enigma2 Settings -->
       <section class="rcv-section">
-        <h3 class="rcv-section-title">Enigma2 Einstellungen</h3>
+        <h3 class="rcv-section-title">Enigma2 Settings</h3>
         <div class="rcv-settings-list" id="rcvSettingsList">
-          <div class="list-placeholder">Lade Einstellungen…</div>
+          <div class="list-placeholder">Loading settings…</div>
         </div>
       </section>
 
@@ -509,50 +509,50 @@
 
       <!-- Password Change -->
       <section class="rcv-section">
-        <h3 class="rcv-section-title">Zugangsdaten ändern</h3>
+        <h3 class="rcv-section-title">Change login</h3>
         <div class="as-form-grid">
-          <label class="as-label">Aktuelles Passwort</label>
+          <label class="as-label">Current password</label>
           <input class="as-input" id="asCurPwd" type="password" autocomplete="current-password" />
-          <label class="as-label">Neuer Benutzername</label>
-          <input class="as-input" id="asNewUser" type="text" placeholder="(unverändert lassen)" autocomplete="username" />
-          <label class="as-label">Neues Passwort</label>
-          <input class="as-input" id="asNewPwd" type="password" placeholder="mind. 4 Zeichen" autocomplete="new-password" />
-          <label class="as-label">Passwort bestätigen</label>
+          <label class="as-label">New username</label>
+          <input class="as-input" id="asNewUser" type="text" placeholder="(leave unchanged)" autocomplete="username" />
+          <label class="as-label">New password</label>
+          <input class="as-input" id="asNewPwd" type="password" placeholder="min. 4 characters" autocomplete="new-password" />
+          <label class="as-label">Confirm password</label>
           <input class="as-input" id="asNewPwd2" type="password" autocomplete="new-password" />
         </div>
         <div class="as-actions">
-          <button class="btn-secondary" id="asPwdSave">Passwort ändern</button>
+          <button class="btn-secondary" id="asPwdSave">Change password</button>
           <span class="as-msg" id="asPwdMsg"></span>
         </div>
       </section>
 
       <!-- 2FA -->
       <section class="rcv-section">
-        <h3 class="rcv-section-title">Zwei-Faktor-Authentifizierung (TOTP)</h3>
+        <h3 class="rcv-section-title">Two-factor authentication (TOTP)</h3>
         <div id="as2faStatus"></div>
         <div id="as2faSetup" style="display:none">
           <div class="as-2fa-info">
-            <p>Scanne den QR-Code mit deiner Authenticator-App oder gib den Secret manuell ein:</p>
+            <p>Scan the QR code with your authenticator app or enter the secret manually:</p>
             <div class="as-2fa-qr" id="as2faQr"></div>
             <div class="as-2fa-secret" id="as2faSecret"></div>
           </div>
           <div class="as-form-grid" style="margin-top:12px">
-            <label class="as-label">Bestätigungscode</label>
-            <input class="as-input" id="as2faToken" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-stelliger Code" />
+            <label class="as-label">Verification code</label>
+            <input class="as-input" id="as2faToken" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code" />
           </div>
           <div class="as-actions">
-            <button class="btn-secondary" id="as2faConfirm">2FA aktivieren</button>
-            <button class="btn-secondary" id="as2faCancel">Abbrechen</button>
+            <button class="btn-secondary" id="as2faConfirm">Enable 2FA</button>
+            <button class="btn-secondary" id="as2faCancel">Cancel</button>
             <span class="as-msg" id="as2faMsg"></span>
           </div>
         </div>
         <div id="as2faDisable" style="display:none">
           <div class="as-form-grid">
-            <label class="as-label">Passwort zur Bestätigung</label>
+            <label class="as-label">Password to confirm</label>
             <input class="as-input" id="as2faDisablePwd" type="password" />
           </div>
           <div class="as-actions">
-            <button class="btn-secondary rcv-btn-danger" id="as2faDisableBtn">2FA deaktivieren</button>
+            <button class="btn-secondary rcv-btn-danger" id="as2faDisableBtn">Disable 2FA</button>
             <span class="as-msg" id="as2faDisableMsg"></span>
           </div>
         </div>
@@ -560,7 +560,7 @@
 
       <!-- Receiver Connection -->
       <section class="rcv-section">
-        <h3 class="rcv-section-title">Receiver Verbindung</h3>
+        <h3 class="rcv-section-title">Receiver connection</h3>
         <div class="as-form-grid">
           <label class="as-label">Host / IP</label>
           <input class="as-input" id="asEnigmaHost" type="text" />
@@ -570,30 +570,30 @@
           <input class="as-input" id="asStreamPort" type="number" />
           <label class="as-label">SSH Port</label>
           <input class="as-input" id="asSshPort" type="number" />
-          <label class="as-label">Benutzername</label>
+          <label class="as-label">Username</label>
           <input class="as-input" id="asEnigmaUser" type="text" />
-          <label class="as-label">Passwort</label>
+          <label class="as-label">Password</label>
           <input class="as-input" id="asEnigmaPwd" type="password" />
           <label class="as-label">Stream Auth (Enigma2)</label>
           <label class="as-toggle">
             <input type="checkbox" id="asStreamAuth" />
-            <span class="as-toggle-text">HTTP Basic Auth für Stream-Port aktivieren</span>
+            <span class="as-toggle-text">Enable HTTP Basic Auth for the stream port</span>
           </label>
         </div>
       </section>
 
       <!-- FFmpeg Settings -->
       <section class="rcv-section">
-        <h3 class="rcv-section-title">FFmpeg Einstellungen</h3>
+        <h3 class="rcv-section-title">FFmpeg Settings</h3>
         <div class="as-form-grid">
-          <label class="as-label">Video-Transcode</label>
+          <label class="as-label">Video transcode</label>
           <label class="as-toggle">
             <input type="checkbox" id="asTranscode" />
-            <span class="as-toggle-text">Video re-encoding aktivieren</span>
+            <span class="as-toggle-text">Enable video re-encoding</span>
           </label>
           <label class="as-label">Probesize (MB)</label>
           <input class="as-input" id="asProbesize" type="number" min="1" max="200" step="1" />
-          <label class="as-label">Analysedauer (Sekunden)</label>
+          <label class="as-label">Analyze duration (seconds)</label>
           <input class="as-input" id="asAnalyze" type="number" min="1" max="60" step="1" />
           <label class="as-label">Transcode Preset</label>
           <select class="bouquet-select" id="asPreset">
@@ -609,12 +609,21 @@
 
       <!-- HLS Settings -->
       <section class="rcv-section">
-        <h3 class="rcv-section-title">HLS Einstellungen</h3>
+        <h3 class="rcv-section-title">HLS Settings</h3>
         <div class="as-form-grid">
-          <label class="as-label">Segment-Dauer (Sek.)</label>
+          <label class="as-label">Segment duration (sec.)</label>
           <input class="as-input" id="asHlsSeg" type="number" min="1" max="30" />
           <label class="as-label">List Size</label>
           <input class="as-input" id="asHlsList" type="number" min="1" max="50" />
+        </div>
+      </section>
+
+      <!-- Language -->
+      <section class="rcv-section">
+        <h3 class="rcv-section-title">Language</h3>
+        <div class="as-form-grid">
+          <label class="as-label" for="asLanguage">Interface language</label>
+          <select class="bouquet-select" id="asLanguage" data-language-select></select>
         </div>
       </section>
 
@@ -625,14 +634,14 @@
           <label class="as-label">Picture-in-Picture</label>
           <label class="as-toggle">
             <input type="checkbox" id="asPipEnabled" />
-            <span class="as-toggle-text">PiP automatisch aktivieren wenn Overlay geöffnet wird</span>
+            <span class="as-toggle-text">Enable PiP automatically when an overlay is opened</span>
           </label>
         </div>
       </section>
 
       <!-- Save all -->
       <div class="as-save-row">
-        <button class="btn-accent" id="asSaveAll">Einstellungen speichern</button>
+        <button class="btn-accent" id="asSaveAll">Save settings</button>
         <span class="as-msg" id="asSaveMsg"></span>
       </div>
 
@@ -647,7 +656,7 @@
       <span class="terminal-title">SSH Terminal</span>
       <div class="terminal-header-actions">
         <button class="btn-secondary btn-sm" id="termReconnectBtn">Reconnect</button>
-        <button class="btn-secondary btn-sm" id="terminalSplitBtn" title="Split mit File Browser">⬡ Split</button>
+        <button class="btn-secondary btn-sm" id="terminalSplitBtn" title="Split with File Browser">⬡ Split</button>
         <button class="epg-overlay-close" id="terminalCloseBtn" title="Close">✕</button>
       </div>
     </div>
@@ -656,42 +665,42 @@
         <div class="cmd-sidebar-title">Enigma2 Commands</div>
         <div class="cmd-group">
           <div class="cmd-group-title">System</div>
-          <button class="cmd-btn" data-cmd="init 4" data-mode="exec" title="GUI Neustart">GUI Neustart</button>
-          <button class="cmd-btn" data-cmd="reboot" data-mode="exec" title="Receiver Neustart">Reboot</button>
+          <button class="cmd-btn" data-cmd="init 4" data-mode="exec" title="GUI Restart">GUI Restart</button>
+          <button class="cmd-btn" data-cmd="reboot" data-mode="exec" title="Reboot receiver">Reboot</button>
           <button class="cmd-btn" data-cmd="halt" data-mode="exec" title="Shutdown">Shutdown</button>
-          <button class="cmd-btn" data-cmd="df -h" data-mode="exec" title="Speicherplatz">Speicherplatz</button>
+          <button class="cmd-btn" data-cmd="df -h" data-mode="exec" title="Disk space">Disk space</button>
           <button class="cmd-btn" data-cmd="free -m" data-mode="exec" title="RAM Info">RAM Info</button>
           <button class="cmd-btn" data-cmd="uptime" data-mode="exec" title="Uptime">Uptime</button>
-          <button class="cmd-btn" data-cmd="top -bn1 | head -20" data-mode="exec" title="Prozesse">Top Prozesse</button>
+          <button class="cmd-btn" data-cmd="top -bn1 | head -20" data-mode="exec" title="Processes">Top processes</button>
         </div>
         <div class="cmd-group">
           <div class="cmd-group-title">Enigma2</div>
-          <button class="cmd-btn" data-cmd="systemctl restart enigma2" data-mode="exec" title="Enigma2 Neustart">Enigma2 Restart</button>
+          <button class="cmd-btn" data-cmd="systemctl restart enigma2" data-mode="exec" title="Enigma2 Restart">Enigma2 Restart</button>
           <button class="cmd-btn" data-cmd="systemctl stop enigma2" data-mode="exec" title="Enigma2 Stop">Enigma2 Stop</button>
           <button class="cmd-btn" data-cmd="systemctl start enigma2" data-mode="exec" title="Enigma2 Start">Enigma2 Start</button>
           <button class="cmd-btn" data-cmd="enigma2 --version 2>&1 || cat /etc/enigma2/settings | head -5" data-mode="exec" title="Version">Version Info</button>
         </div>
         <div class="cmd-group">
-          <div class="cmd-group-title">Netzwerk</div>
-          <button class="cmd-btn" data-cmd="ifconfig 2>/dev/null || ip addr" data-mode="exec" title="Netzwerk Info">Netzwerk Info</button>
+          <div class="cmd-group-title">Network</div>
+          <button class="cmd-btn" data-cmd="ifconfig 2>/dev/null || ip addr" data-mode="exec" title="Network Info">Network Info</button>
           <button class="cmd-btn" data-cmd="ping -c 3 8.8.8.8" data-mode="exec" title="Ping Test">Ping Test</button>
-          <button class="cmd-btn" data-cmd="netstat -tlnp 2>/dev/null || ss -tlnp" data-mode="exec" title="Offene Ports">Offene Ports</button>
+          <button class="cmd-btn" data-cmd="netstat -tlnp 2>/dev/null || ss -tlnp" data-mode="exec" title="Open Ports">Open Ports</button>
         </div>
         <div class="cmd-group">
-          <div class="cmd-group-title">Pakete</div>
-          <button class="cmd-btn" data-cmd="opkg update" data-mode="exec" title="Paketliste aktualisieren">opkg update</button>
-          <button class="cmd-btn" data-cmd="opkg upgradable" data-mode="exec" title="Updates anzeigen">Updates prüfen</button>
-          <button class="cmd-btn" data-cmd="opkg list-installed | wc -l" data-mode="exec" title="Installierte Pakete">Pakete zählen</button>
+          <div class="cmd-group-title">Packages</div>
+          <button class="cmd-btn" data-cmd="opkg update" data-mode="exec" title="Update package list">opkg update</button>
+          <button class="cmd-btn" data-cmd="opkg upgradable" data-mode="exec" title="Show updates">Check for updates</button>
+          <button class="cmd-btn" data-cmd="opkg list-installed | wc -l" data-mode="exec" title="Installed packages">Count packages</button>
         </div>
         <div class="cmd-group">
           <div class="cmd-group-title">Logs</div>
           <button class="cmd-btn" data-cmd="tail -50 /var/volatile/log/messages 2>/dev/null || tail -50 /var/log/messages 2>/dev/null || dmesg | tail -50" data-mode="exec" title="System Log">System Log</button>
-          <button class="cmd-btn" data-cmd="cat /tmp/enigma2_crash.log 2>/dev/null || ls -la /tmp/enigma2_crash* 2>/dev/null || echo 'Kein Crashlog vorhanden'" data-mode="exec" title="Crash Log">Crash Log</button>
+          <button class="cmd-btn" data-cmd="cat /tmp/enigma2_crash.log 2>/dev/null || ls -la /tmp/enigma2_crash* 2>/dev/null || echo 'No crash log found'" data-mode="exec" title="Crash Log">Crash Log</button>
         </div>
         <div class="cmd-group">
           <div class="cmd-group-title">EPG & Cache</div>
-          <button class="cmd-btn" data-cmd="rm -f /etc/enigma2/epg.dat && echo 'EPG cache gelöscht'" data-mode="exec" title="EPG Cache löschen">EPG Cache löschen</button>
-          <button class="cmd-btn" data-cmd="rm -rf /tmp/*.cache 2>/dev/null; echo 'Temp cache bereinigt'" data-mode="exec" title="Temp löschen">Temp bereinigen</button>
+          <button class="cmd-btn" data-cmd="rm -f /etc/enigma2/epg.dat && echo 'EPG cache gelöscht'" data-mode="exec" title="Clear EPG cache">Clear EPG cache</button>
+          <button class="cmd-btn" data-cmd="rm -rf /tmp/*.cache 2>/dev/null; echo 'Temp cache bereinigt'" data-mode="exec" title="Clear temp files">Clean temp files</button>
         </div>
       </aside>
       <div class="term-main">
@@ -707,17 +716,17 @@
     <div class="fb-header">
       <span class="fb-title">File Browser</span>
       <div class="fb-header-actions">
-        <button class="btn-secondary btn-sm" id="fbNewFolder" title="Neuer Ordner">+ Ordner</button>
-        <button class="btn-secondary btn-sm" id="fbNewFile" title="Neue Datei">+ Datei</button>
-        <button class="btn-secondary btn-sm" id="fbDeleteSelected" title="Auswahl löschen">🗑</button>
-        <button class="btn-secondary btn-sm" id="fbRefresh" title="Aktualisieren">↻</button>
-        <button class="btn-secondary btn-sm" id="fbSplitBtn" title="Split mit Terminal">⬡ Split</button>
+        <button class="btn-secondary btn-sm" id="fbNewFolder" title="New folder">+ Folder</button>
+        <button class="btn-secondary btn-sm" id="fbNewFile" title="New file">+ File</button>
+        <button class="btn-secondary btn-sm" id="fbDeleteSelected" title="Delete selection">🗑</button>
+        <button class="btn-secondary btn-sm" id="fbRefresh" title="Refresh">↻</button>
+        <button class="btn-secondary btn-sm" id="fbSplitBtn" title="Split with Terminal">⬡ Split</button>
         <button class="epg-overlay-close" id="fbCloseBtn" title="Close">✕</button>
       </div>
     </div>
     <div class="fb-toolbar">
       <div class="fb-breadcrumb" id="fbBreadcrumb"></div>
-      <input class="fb-path-input" id="fbPathInput" type="text" value="/" placeholder="Pfad eingeben…" />
+      <input class="fb-path-input" id="fbPathInput" type="text" value="/" placeholder="Enter path…" />
     </div>
     <div class="fb-body">
       <aside class="fb-quick-links" id="fbQuickLinks">
@@ -727,12 +736,12 @@
         <div class="fb-list-header">
           <span class="fb-lh-icon"></span>
           <span class="fb-lh-name">Name</span>
-          <span class="fb-lh-size">Größe</span>
-          <span class="fb-lh-date">Datum</span>
-          <span class="fb-lh-perms">Rechte</span>
+          <span class="fb-lh-size">Size</span>
+          <span class="fb-lh-date">Date</span>
+          <span class="fb-lh-perms">Permissions</span>
         </div>
         <div class="fb-file-list" id="fbFileList">
-          <div class="list-placeholder">Lade Dateien…</div>
+          <div class="list-placeholder">Loading files…</div>
         </div>
       </div>
     </div>
@@ -740,14 +749,14 @@
 
   <!-- Context menu -->
   <div class="fb-ctx-menu" id="fbContextMenu" style="display:none">
-    <button class="fb-ctx-item" id="fbCtxOpen">Öffnen</button>
-    <button class="fb-ctx-item" id="fbCtxEdit">Bearbeiten</button>
-    <button class="fb-ctx-item" id="fbCtxRename">Umbenennen</button>
-    <button class="fb-ctx-item" id="fbCtxCopy">Kopieren</button>
-    <button class="fb-ctx-item" id="fbCtxMove">Verschieben</button>
+    <button class="fb-ctx-item" id="fbCtxOpen">Open</button>
+    <button class="fb-ctx-item" id="fbCtxEdit">Edit</button>
+    <button class="fb-ctx-item" id="fbCtxRename">Rename</button>
+    <button class="fb-ctx-item" id="fbCtxCopy">Copy</button>
+    <button class="fb-ctx-item" id="fbCtxMove">Move</button>
     <button class="fb-ctx-item" id="fbCtxDownload">Download</button>
     <hr class="fb-ctx-sep" />
-    <button class="fb-ctx-item fb-ctx-danger" id="fbCtxDelete">Löschen</button>
+    <button class="fb-ctx-item fb-ctx-danger" id="fbCtxDelete">Delete</button>
   </div>
 
   <!-- Text editor modal -->
@@ -756,8 +765,8 @@
       <div class="fb-editor-header">
         <span class="fb-editor-title" id="fbEditorTitle">editor</span>
         <div class="fb-editor-actions">
-          <button class="btn-accent btn-sm" id="fbEditorSave">Speichern</button>
-          <button class="btn-secondary btn-sm" id="fbEditorClose">Schließen</button>
+          <button class="btn-accent btn-sm" id="fbEditorSave">Save</button>
+          <button class="btn-secondary btn-sm" id="fbEditorClose">Close</button>
         </div>
       </div>
       <textarea class="fb-editor-area" id="fbEditorArea" spellcheck="false"></textarea>
@@ -768,20 +777,18 @@
 <!-- ─── Donation Popup ───────────────────────────────────────────────────── -->
 <div class="donate-backdrop" id="donateBackdrop" aria-hidden="true">
   <div class="donate-popup" role="dialog" aria-modal="true" aria-labelledby="donateTitle">
-    <button class="donate-close" id="donateClose" title="Schließen">✕</button>
+    <button class="donate-close" id="donateClose" title="Close">✕</button>
     <div class="donate-icon">☕</div>
-    <h2 class="donate-title" id="donateTitle">Dieses Projekt kostet Zeit &amp; Geld</h2>
+    <h2 class="donate-title" id="donateTitle">This project costs time &amp; money</h2>
     <p class="donate-text">
-      E2StreamHub wird in meiner Freizeit entwickelt und gepflegt. Jedes Feature,
-      jeder Bugfix und jedes Update steckt echte Arbeit dahinter.<br><br>
-      Wenn dir die App gefällt und du die Weiterentwicklung unterstützen möchtest,
-      freue ich mich sehr über einen Kaffee. ☕
+      E2StreamHub is developed and maintained in my spare time. Every feature, every bug fix and every update takes real work.<br><br>
+      If you like the app and want to support its development, I would be very happy about a coffee. ☕
     </p>
     <div class="donate-actions">
       <a class="donate-btn-primary" href="https://www.buymeacoffee.com/gomble" target="_blank" rel="noopener" id="donateCoffeeBtn">
-        ☕ Einen Kaffee spenden
+        ☕ Buy me a coffee
       </a>
-      <button class="donate-btn-later" id="donateLater">Vielleicht später</button>
+      <button class="donate-btn-later" id="donateLater">Maybe later</button>
     </div>
   </div>
 </div>
@@ -801,6 +808,7 @@
 <script src="/js/sortable.min.js"></script>
 <script src="/js/xterm.js"></script>
 <script src="/js/xterm-addon-fit.js"></script>
+<script src="/js/i18n.js"></script>
 <script src="/js/channel-list.js"></script>
 <script src="/js/app.js"></script>
 <script src="/js/epg-timeline.js"></script>

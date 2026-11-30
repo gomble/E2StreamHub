@@ -40,7 +40,7 @@
   // ─── Clock ────────────────────────────────────────────────────────────────
   function updateClock() {
     const now = new Date();
-    currentTime.textContent = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    currentTime.textContent = now.toLocaleTimeString(I18n.getLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   }
   updateClock();
   setInterval(updateClock, 1000);
@@ -170,7 +170,7 @@
   });
 
   function fmtDateTime(date) {
-    return date.toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleString(I18n.getLocale(), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
 
   // ─── Navigation ───────────────────────────────────────────────────────────
@@ -188,7 +188,7 @@
 
   function syncPipPause() {
     pipPause.textContent = videoEl.paused ? '▶' : '⏸';
-    pipPause.title = videoEl.paused ? 'Play' : 'Pause';
+    pipPause.title = videoEl.paused ? tr('Play') : 'Pause';
   }
 
   pipPause.addEventListener('click', () => {
@@ -355,7 +355,7 @@
       const data = await apiFetch('/api/bouquets');
       const bouquets = data.bouquets || [];
       allBouquets = bouquets.map(([ref, name]) => ({ ref, name }));
-      bouquetSelect.innerHTML = '<option value="">Select bouquet…</option>';
+      bouquetSelect.innerHTML = `<option value="">${tr('Select bouquet…')}</option>`;
       allBouquets.forEach(({ ref, name }) => {
         const opt = document.createElement('option');
         opt.value = ref;
@@ -378,7 +378,7 @@
         scheduleEpgPreload(activeBouquet);
       }
     } catch (e) {
-      bouquetSelect.innerHTML = '<option value="">Failed to load</option>';
+      bouquetSelect.innerHTML = `<option value="">${tr('Failed to load')}</option>`;
       console.error('Bouquet load error:', e);
     }
   }
@@ -517,19 +517,19 @@
 
   async function loadChannels(bouquetRef) {
     const generation = ++listGeneration;
-    channelList.innerHTML = '<div class="list-placeholder">Loading…</div>';
+    channelList.innerHTML = `<div class="list-placeholder">${tr('Loading…')}</div>`;
     try {
       const services = await fetchBouquetServices(bouquetRef);
       if (generation !== listGeneration) return;
       const channels = renderChannelList(services, bouquetRef);
       if (channels.length === 0) {
-        channelList.innerHTML = '<div class="list-placeholder">No channels found</div>';
+        channelList.innerHTML = `<div class="list-placeholder">${tr('No channels found')}</div>`;
         return;
       }
       loadChannelListEpg(channels.slice(0, CHANNEL_NOW_LIMIT));
     } catch (e) {
       if (generation !== listGeneration) return;
-      channelList.innerHTML = `<div class="list-placeholder">Error: ${escHtml(e.message)}</div>`;
+      channelList.innerHTML = `<div class="list-placeholder">${escHtml(tr('Error: {message}', { message: e.message }))}</div>`;
     }
   }
 
@@ -606,7 +606,7 @@
       if (ref) {
         loadChannels(ref);
       } else {
-        channelList.innerHTML = '<div class="list-placeholder">Please select a bouquet</div>';
+        channelList.innerHTML = `<div class="list-placeholder">${tr('Please select a bouquet')}</div>`;
       }
       return;
     }
@@ -649,13 +649,15 @@
     }
 
     if (stillLoading) {
-      fragment.appendChild(note(`Searching… (${loadedBouquetCount()} / ${allBouquets.length} bouquets)`));
+      fragment.appendChild(note(tr('Searching… ({loaded} / {total} bouquets)',
+        { loaded: loadedBouquetCount(), total: allBouquets.length })));
     } else if (result.total === 0) {
-      fragment.appendChild(note(`No results for "${query}"`));
+      fragment.appendChild(note(tr('No results for "{query}"', { query })));
     }
     if (result.total > result.shown) {
       fragment.appendChild(note(
-        `Showing the first ${result.shown} of ${result.total} matches — keep typing to narrow it down`));
+        tr('Showing the first {shown} of {total} matches — keep typing to narrow it down',
+          { shown: result.shown, total: result.total })));
     }
     channelList.replaceChildren(fragment);
   }
@@ -977,7 +979,7 @@
         if (data?.fatal) {
           console.warn('HLS.js fatal error, trying mpegts fallback');
           if (onFatalFallback) onFatalFallback();
-          else showVideoError('HLS playback error. Please retry channel.');
+          else showVideoError(tr('HLS playback error. Please retry channel.'));
         }
       });
       return;
@@ -1011,7 +1013,7 @@
   function tryMpegtsPlayback(sRef) {
     const mpegtsAvailable = typeof mpegts !== 'undefined' && mpegts.isSupported();
     if (!mpegtsAvailable) {
-      showVideoError('Stream cannot be played on this browser. Try Chrome or Firefox.');
+      showVideoError(tr('Stream cannot be played on this browser. Try Chrome or Firefox.'));
       return;
     }
     const streamUrl = `${window.location.origin}/stream?sRef=${encodeURIComponent(sRef)}`;
@@ -1035,9 +1037,9 @@
       console.error('mpegts error:', errType, errDetail);
       bufferingSpinner.classList.remove('visible');
       if (errType === mpegts.ErrorTypes.MEDIA_ERROR) {
-        showVideoError('Codec not supported — this channel may broadcast in HEVC/H.265. Try installing "HEVC Video Extensions" from the Microsoft Store, or use Google Chrome.');
+        showVideoError(tr('Codec not supported — this channel may broadcast in HEVC/H.265. Try installing "HEVC Video Extensions" from the Microsoft Store, or use Google Chrome.'));
       } else if (errType === mpegts.ErrorTypes.NETWORK_ERROR) {
-        showVideoError('Stream unavailable — check that the receiver is on and reachable.');
+        showVideoError(tr('Stream unavailable — check that the receiver is on and reachable.'));
       }
     });
   }
@@ -1097,7 +1099,7 @@
   // silent = periodic refresh: no "Loading…" flash, and a stale cache entry falls back to old data on error
   async function loadEpgPanel(sRef, channelName, { silent = false } = {}) {
     if (!silent) {
-      epgContent.innerHTML = '<div class="epg-empty">Loading EPG…</div>';
+      epgContent.innerHTML = `<div class="epg-empty">${tr('Loading EPG…')}</div>`;
       nowPlaying.style.display = 'none';
     }
 
@@ -1116,7 +1118,7 @@
       }
 
       if (events.length === 0) {
-        epgContent.innerHTML = '<div class="epg-empty">No EPG data available</div>';
+        epgContent.innerHTML = `<div class="epg-empty">${tr('No EPG data available')}</div>`;
         nowPlaying.style.display = 'none';
         return;
       }
@@ -1153,7 +1155,7 @@
       });
       if (!foundCurrent) nowPlaying.style.display = 'none';
     } catch (e) {
-      epgContent.innerHTML = `<div class="epg-empty">Error: ${escHtml(e.message)}</div>`;
+      epgContent.innerHTML = `<div class="epg-empty">${escHtml(tr('Error: {message}', { message: e.message }))}</div>`;
     }
   }
 
@@ -1225,7 +1227,7 @@
   }
 
   function fmtTime(date) {
-    return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString(I18n.getLocale(), { hour: '2-digit', minute: '2-digit' });
   }
 
   function sanitizeId(str) {
@@ -1247,7 +1249,7 @@
   function hideVideoError() {
     videoOverlay.classList.add('hidden');
     videoOverlay.querySelector('.overlay-icon').textContent = '▶';
-    videoOverlay.querySelector('.overlay-text').textContent = 'Select a channel';
+    videoOverlay.querySelector('.overlay-text').textContent = tr('Select a channel');
   }
 
   // ─── Keyboard shortcuts ───────────────────────────────────────────────────
@@ -1287,19 +1289,19 @@
       case 'M': {
         e.preventDefault();
         videoEl.muted = !videoEl.muted;
-        showOsd(videoEl.muted ? '🔇 Mute' : '🔊 Unmute');
+        showOsd(videoEl.muted ? tr('🔇 Mute') : tr('🔊 Unmute'));
         break;
       }
       case 'ArrowLeft': {
         e.preventDefault();
         videoEl.volume = Math.max(0, +(videoEl.volume - 0.1).toFixed(1));
-        showOsd(`Lautstärke: ${Math.round(videoEl.volume * 100)}%`);
+        showOsd(tr('Volume: {percent}%', { percent: Math.round(videoEl.volume * 100) }));
         break;
       }
       case 'ArrowRight': {
         e.preventDefault();
         videoEl.volume = Math.min(1, +(videoEl.volume + 0.1).toFixed(1));
-        showOsd(`Lautstärke: ${Math.round(videoEl.volume * 100)}%`);
+        showOsd(tr('Volume: {percent}%', { percent: Math.round(videoEl.volume * 100) }));
         break;
       }
       case 'ArrowDown': {
@@ -1374,7 +1376,7 @@
         const { epochMs, level, msg } = JSON.parse(e.data);
         const line = document.createElement('div');
         line.className = `log-line log-${level}`;
-        const time = new Date(epochMs).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const time = new Date(epochMs).toLocaleTimeString(I18n.getLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         line.innerHTML = `<span class="log-ts">${time}</span>${escHtml(msg)}`;
         logBody.appendChild(line);
         while (logBody.children.length > MAX_LOG_LINES) logBody.removeChild(logBody.firstChild);
@@ -1430,20 +1432,20 @@
   let allRecordings = [];
 
   async function loadRecordings() {
-    recList.innerHTML = '<div class="list-placeholder">Lade Aufnahmen…</div>';
+    recList.innerHTML = `<div class="list-placeholder">${tr('Loading recordings…')}</div>`;
     try {
       const data = await apiFetch('/api/recordings');
       allRecordings = (data.movies || []).filter(m => m.servicereference || m.filename);
       recordingsLoaded = true;
       renderRecordings(allRecordings);
     } catch (err) {
-      recList.innerHTML = `<div class="list-placeholder">Fehler: ${escHtml(err.message)}</div>`;
+      recList.innerHTML = `<div class="list-placeholder">${escHtml(tr('Error: {message}', { message: err.message }))}</div>`;
     }
   }
 
   function renderRecordings(movies) {
     if (movies.length === 0) {
-      recList.innerHTML = '<div class="list-placeholder">Keine Aufnahmen</div>';
+      recList.innerHTML = `<div class="list-placeholder">${tr('No recordings')}</div>`;
       return;
     }
     recList.innerHTML = '';
@@ -1559,13 +1561,13 @@
         }
       })();
     } else {
-      showVideoError('Recordings require MSE support (Chrome/Firefox/Edge).');
+      showVideoError(tr('Recordings require MSE support (Chrome/Firefox/Edge).'));
     }
 
     nowPlaying.style.display = 'flex';
     npChannel.innerHTML = `<span>${escHtml(svc || name)}</span>`;
     npTitle.textContent = name;
-    npTime.textContent = len ? `Dauer: ${len}` : '';
+    npTime.textContent = len ? tr('Duration: {length}', { length: len }) : '';
     document.getElementById('npProgress').style.width = '0';
 
     // Show recording info in EPG panel
@@ -1688,7 +1690,7 @@
   if (mainDot && mobileDot) {
     const syncDot = () => {
       mobileDot.className = mainDot.className;
-      mobileLabel.textContent = mobileDot.classList.contains('online') ? 'Receiver online' : 'Receiver offline';
+      mobileLabel.textContent = mobileDot.classList.contains('online') ? tr('Receiver online') : tr('Receiver offline');
     };
     new MutationObserver(syncDot).observe(mainDot, { attributes: true });
   }

@@ -393,10 +393,10 @@ app.post('/api/appsettings', requireAuth, (req, res) => {
 app.post('/api/appsettings/password', requireAuth, (req, res) => {
   const { currentPassword, newUsername, newPassword } = req.body;
   if (!verifyPassword(currentPassword, APP_PASSWORD)) {
-    return res.status(403).json({ error: 'Aktuelles Passwort falsch' });
+    return res.status(403).json({ error: 'Current password is wrong' });
   }
   if (typeof newPassword !== 'string' || newPassword.length < 4) {
-    return res.status(400).json({ error: 'Neues Passwort zu kurz (min. 4 Zeichen)' });
+    return res.status(400).json({ error: 'New password too short (min. 4 characters)' });
   }
   const updates = { APP_PASSWORD: hashPassword(newPassword) };
   if (newUsername && newUsername.trim()) updates.APP_USERNAME = newUsername.trim();
@@ -419,9 +419,9 @@ app.post('/api/appsettings/2fa/setup', requireAuth, (req, res) => {
 app.post('/api/appsettings/2fa/confirm', requireAuth, (req, res) => {
   const { token } = req.body;
   const secret = req.session._pending2faSecret;
-  if (!secret) return res.status(400).json({ error: 'Kein 2FA-Setup aktiv' });
+  if (!secret) return res.status(400).json({ error: 'No 2FA setup in progress' });
   if (!verifyTotp(secret, token)) {
-    return res.status(400).json({ error: 'Ungültiger Code — bitte erneut versuchen' });
+    return res.status(400).json({ error: 'Invalid code — please try again' });
   }
   try {
     saveConfig({ APP_2FA_SECRET: secret });
@@ -436,7 +436,7 @@ app.post('/api/appsettings/2fa/confirm', requireAuth, (req, res) => {
 app.post('/api/appsettings/2fa/disable', requireAuth, (req, res) => {
   const { password } = req.body;
   if (!verifyPassword(password, APP_PASSWORD)) {
-    return res.status(403).json({ error: 'Passwort falsch' });
+    return res.status(403).json({ error: 'Wrong password' });
   }
   try {
     saveConfig({ APP_2FA_SECRET: '' });
@@ -886,14 +886,14 @@ function sshExec(command) {
 function sshConnect() {
   return new Promise((resolve, reject) => {
     if (!ENIGMA2_USER) {
-      return reject(new Error('SSH nicht konfiguriert: ENIGMA2_USER fehlt'));
+      return reject(new Error('SSH not configured: ENIGMA2_USER missing'));
     }
     const conn = new SshClient();
     // Hard wall-clock timeout — ssh2's readyTimeout only covers the handshake,
     // not the TCP SYN phase, so the connection can hang much longer without this.
     const timer = setTimeout(() => {
       try { conn.end(); } catch {}
-      reject(new Error(`SSH-Timeout (12 s): ${ENIGMA2_HOST}:${ENIGMA2_SSH_PORT} nicht erreichbar`));
+      reject(new Error(`SSH timeout (12 s): ${ENIGMA2_HOST}:${ENIGMA2_SSH_PORT} not reachable`));
     }, 12000);
     conn.on('ready', () => { clearTimeout(timer); resolve(conn); });
     conn.on('error', err => { clearTimeout(timer); reject(err); });
@@ -1742,7 +1742,7 @@ function makeStderrLogger(prefix, maxPerSec = 10) {
   return (msg) => {
     const now = Date.now();
     if (now - windowStart >= 1000) {
-      if (suppressed > 0) console.error(`${prefix}: … ${suppressed} weitere Meldungen unterdrückt`);
+      if (suppressed > 0) console.error(`${prefix}: … ${suppressed} more messages suppressed`);
       windowStart = now;
       count = 0;
       suppressed = 0;

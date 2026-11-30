@@ -144,6 +144,11 @@
     }
 
     .error.visible { display: block; }
+    .lang-row { margin-top: 18px; text-align: center; }
+    .lang-row select {
+      background: transparent; color: inherit; border: 1px solid rgba(128,128,128,.4);
+      border-radius: 6px; padding: 4px 8px; font-size: 12px; opacity: .8;
+    }
   </style>
 </head>
 <body>
@@ -167,15 +172,19 @@
       </div>
       <div class="field" id="totpField" style="display:none">
         <label for="totp">2FA Code</label>
-        <input type="text" id="totp" name="totp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-stelliger Code" />
+        <input type="text" id="totp" name="totp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code" />
       </div>
       <div class="remember-row">
-        <label><input type="checkbox" id="rememberMe" /> Remember me (30 Tage)</label>
+        <label><input type="checkbox" id="rememberMe" /> Remember me (30 days)</label>
       </div>
       <button type="submit" id="submitBtn">Sign in</button>
     </form>
+    <div class="lang-row">
+      <select data-language-select aria-label="Language"></select>
+    </div>
   </div>
 
+  <script src="/js/i18n.js"></script>
   <script>
     fetch('/api/setup/status').then(r => r.json()).then(d => {
       if (d.needsSetup) window.location.href = '/setup';
@@ -188,7 +197,7 @@
       const btn = document.getElementById('submitBtn');
       const errorMsg = document.getElementById('errorMsg');
       btn.disabled = true;
-      btn.textContent = 'Signing in…';
+      btn.textContent = tr('Signing in…');
       errorMsg.classList.remove('visible');
 
       const payload = {
@@ -214,18 +223,18 @@
           document.getElementById('totpField').style.display = '';
           document.getElementById('totp').focus();
           btn.disabled = false;
-          btn.textContent = 'Sign in';
+          btn.textContent = tr('Sign in');
         } else {
-          errorMsg.textContent = data.error || 'Invalid credentials';
+          errorMsg.textContent = tr(data.error || 'Invalid credentials');
           errorMsg.classList.add('visible');
           btn.disabled = false;
-          btn.textContent = 'Sign in';
+          btn.textContent = tr('Sign in');
         }
       } catch {
-        errorMsg.textContent = 'Server unreachable';
+        errorMsg.textContent = tr('Server unreachable');
         errorMsg.classList.add('visible');
         btn.disabled = false;
-        btn.textContent = 'Sign in';
+        btn.textContent = tr('Sign in');
       }
     });
   </script>

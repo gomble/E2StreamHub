@@ -134,6 +134,7 @@ Stream live TV, browse the EPG, manage bouquets, control your receiver, run SSH 
 - **Split-screen mode** — file browser alongside the SSH terminal
 
 ### ⚙️ App Settings
+- **Interface language** — English or German, chosen in the settings or on the login page (defaults to the browser language)
 - Change login username and password
 - **Two-Factor Authentication (TOTP)** — QR-code setup, works with Google Authenticator, Authy, etc.
 - Receiver connection settings (host, ports, credentials, stream auth)

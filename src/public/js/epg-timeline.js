@@ -58,7 +58,7 @@
   // /api/epgbouquet only returns the CURRENT event — useless for a full timeline.
   // Load full schedules per channel in parallel batches.
   async function loadAndRender(bRef) {
-    epgGuide.innerHTML = '<div class="epg-guide-loading">Loading channels…</div>';
+    epgGuide.innerHTML = `<div class="epg-guide-loading">${tr('Loading channels…')}</div>`;
 
     try {
       const svcData = await window._app.apiFetch(`/api/services?sRef=${encodeURIComponent(bRef)}`);
@@ -67,11 +67,11 @@
       const services = (svcData.services || []).filter(window.ChannelList.isChannel).slice(0, 50);
 
       if (services.length === 0) {
-        epgGuide.innerHTML = '<div class="epg-guide-placeholder">No channels in bouquet</div>';
+        epgGuide.innerHTML = `<div class="epg-guide-placeholder">${tr('No channels in bouquet')}</div>`;
         return;
       }
 
-      epgGuide.innerHTML = `<div class="epg-guide-loading">Loading EPG (0 / ${services.length})…</div>`;
+      epgGuide.innerHTML = `<div class="epg-guide-loading">${tr('Loading EPG ({done} / {total})…', { done: 0, total: services.length })}</div>`;
 
       const BATCH = 6;
       const eventsByRef = {};
@@ -97,7 +97,7 @@
           }
           done++;
           const loading = epgGuide.querySelector('.epg-guide-loading');
-          if (loading) loading.textContent = `Loading EPG (${done} / ${services.length})…`;
+          if (loading) loading.textContent = tr('Loading EPG ({done} / {total})…', { done, total: services.length });
         }));
       }
       window._epgCache = cache;
@@ -112,7 +112,7 @@
       renderGuide();
       scrollToNow();
     } catch (e) {
-      epgGuide.innerHTML = `<div class="epg-guide-placeholder">Error: ${window._app.escHtml(e.message)}</div>`;
+      epgGuide.innerHTML = `<div class="epg-guide-placeholder">${window._app.escHtml(tr('Error: {message}', { message: e.message }))}</div>`;
     }
   }
 
@@ -268,11 +268,11 @@
   }
 
   function fmtTime(date) {
-    return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString(I18n.getLocale(), { hour: '2-digit', minute: '2-digit' });
   }
 
   function fmtDateTime(date) {
-    return date.toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleString(I18n.getLocale(), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
 
   function escAttr(str) {
