@@ -70,7 +70,10 @@ let ENIGMA2_STREAM_AUTH = cfg('ENIGMA2_STREAM_AUTH', 'false').toLowerCase() === 
 let APP_USERNAME = cfg('APP_USERNAME', 'admin');
 let APP_PASSWORD = cfg('APP_PASSWORD', 'admin');
 let APP_2FA_SECRET = cfg('APP_2FA_SECRET', '');
-let SESSION_SECRET = cfg('SESSION_SECRET', 'e2streamhub-change-this-secret');
+// No configured secret → a random one per process instead of a well-known
+// default that would let anyone forge a session cookie. Sessions live in
+// memory and end on restart anyway, so nothing is lost by not persisting it.
+let SESSION_SECRET = cfg('SESSION_SECRET', crypto.randomBytes(32).toString('hex'));
 let FFMPEG_FORCE_VIDEO_TRANSCODE = cfg('FFMPEG_FORCE_VIDEO_TRANSCODE', 'false').toLowerCase() === 'true';
 let FFMPEG_PROBESIZE = cfg('FFMPEG_PROBESIZE', '10000000');
 let FFMPEG_ANALYZEDURATION = cfg('FFMPEG_ANALYZEDURATION', '10000000');
@@ -246,6 +249,9 @@ app.post('/api/setup/save', (req, res) => {
   for (const k of KEYS) {
     if (body[k] !== undefined) config[k] = body[k];
   }
+  if (typeof config.APP_PASSWORD === 'string' && config.APP_PASSWORD) {
+    config.APP_PASSWORD = hashPassword(config.APP_PASSWORD);
+  }
   if (!config.SESSION_SECRET) {
     config.SESSION_SECRET = crypto.randomBytes(32).toString('hex');
   }
@@ -286,21 +292,50 @@ const requireAuth = (req, res, next) => {
 
 // ─── Auth routes ──────────────────────────────────────────────────────────────
 
+const { safeEqual, hashPassword, verifyPassword } = require('./lib/password');
+const { createLoginThrottle } = require('./lib/login-throttle');
+
+const loginThrottle = createLoginThrottle();
+
 app.post('/auth/login', (req, res) => {
   if (needsSetup) return res.status(503).json({ error: 'Setup required' });
-  const { username, password, totp, rememberMe } = req.body;
-  if (username !== APP_USERNAME || password !== APP_PASSWORD) {
+
+  const clientKey = req.ip || 'unknown';
+  const retryAfter = loginThrottle.retryAfterSeconds(clientKey);
+  if (retryAfter > 0) {
+    res.set('Retry-After', String(retryAfter));
+    return res.status(429).json({ error: 'Too many failed logins — try again later' });
+  }
+
+  const { username, password, totp, rememberMe } = req.body || {};
+  // Evaluate both checks so the response time does not reveal which one failed.
+  const usernameOk = safeEqual(username ?? '', APP_USERNAME);
+  const passwordOk = verifyPassword(password, APP_PASSWORD);
+  if (!usernameOk || !passwordOk) {
+    loginThrottle.recordFailure(clientKey);
+    console.warn(`[auth] failed login from ${clientKey}`);
     return res.status(401).json({ error: 'Invalid credentials' });
   }
   if (APP_2FA_SECRET) {
     if (!totp) return res.json({ success: false, requires2fa: true });
     if (!verifyTotp(APP_2FA_SECRET, totp)) {
+      loginThrottle.recordFailure(clientKey);
+      console.warn(`[auth] failed 2FA code from ${clientKey}`);
       return res.status(401).json({ error: 'Invalid 2FA code' });
     }
   }
-  req.session.authenticated = true;
-  if (rememberMe) req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
-  res.json({ success: true });
+
+  loginThrottle.reset(clientKey);
+  // New session id on login, so an id planted before login is worthless.
+  req.session.regenerate(err => {
+    if (err) {
+      console.error('[auth] session regenerate failed:', err.message);
+      return res.status(500).json({ error: 'Login failed — please retry' });
+    }
+    req.session.authenticated = true;
+    if (rememberMe) req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
+    res.json({ success: true });
+  });
 });
 
 app.post('/auth/logout', (req, res) => {
@@ -357,13 +392,13 @@ app.post('/api/appsettings', requireAuth, (req, res) => {
 
 app.post('/api/appsettings/password', requireAuth, (req, res) => {
   const { currentPassword, newUsername, newPassword } = req.body;
-  if (!currentPassword || currentPassword !== APP_PASSWORD) {
+  if (!verifyPassword(currentPassword, APP_PASSWORD)) {
     return res.status(403).json({ error: 'Aktuelles Passwort falsch' });
   }
-  if (!newPassword || newPassword.length < 4) {
+  if (typeof newPassword !== 'string' || newPassword.length < 4) {
     return res.status(400).json({ error: 'Neues Passwort zu kurz (min. 4 Zeichen)' });
   }
-  const updates = { APP_PASSWORD: newPassword };
+  const updates = { APP_PASSWORD: hashPassword(newPassword) };
   if (newUsername && newUsername.trim()) updates.APP_USERNAME = newUsername.trim();
   try {
     saveConfig(updates);
@@ -400,7 +435,9 @@ app.post('/api/appsettings/2fa/confirm', requireAuth, (req, res) => {
 
 app.post('/api/appsettings/2fa/disable', requireAuth, (req, res) => {
   const { password } = req.body;
-  if (password !== APP_PASSWORD) return res.status(403).json({ error: 'Passwort falsch' });
+  if (!verifyPassword(password, APP_PASSWORD)) {
+    return res.status(403).json({ error: 'Passwort falsch' });
+  }
   try {
     saveConfig({ APP_2FA_SECRET: '' });
     console.log('[settings] 2FA disabled');
