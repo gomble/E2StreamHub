@@ -765,6 +765,25 @@ app.get('/api/epgbouquet', requireAuth, async (req, res) => {
   }
 });
 
+// Current and following programme of every channel in a bouquet, in one
+// request — what a channel list or a "now / next" strip needs. The full
+// schedule of a single channel is /api/epg.
+const { withoutEmptyEvents } = require('./lib/epg');
+
+app.get('/api/epgnownext', requireAuth, async (req, res) => {
+  const bRef = req.query.bRef;
+  if (typeof bRef !== 'string' || !bRef) {
+    return res.status(400).json({ error: 'Missing bouquet reference (bRef)' });
+  }
+  try {
+    const data = await enigmaCached('/api/epgnownext', { bRef }, 30000);
+    res.json(withoutEmptyEvents(data));
+  } catch (err) {
+    console.error('epgnownext error:', err.message);
+    res.status(502).json({ error: err.message });
+  }
+});
+
 // Full event details including longdesc — used by the program info modal
 app.get('/api/epgevent', requireAuth, async (req, res) => {
   try {
