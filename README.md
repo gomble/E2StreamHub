@@ -231,8 +231,8 @@ services:
     #   - APP_PASSWORD=admin
     #   - SESSION_SECRET=please-change-this-to-a-random-32-char-string
     #   - FFMPEG_FORCE_VIDEO_TRANSCODE=false
-    #   - FFMPEG_PROBESIZE=10000000
-    #   - FFMPEG_ANALYZEDURATION=10000000
+    #   - FFMPEG_PROBESIZE=5000000
+    #   - FFMPEG_ANALYZEDURATION=2000000
     #   - FFMPEG_TRANSCODE_PRESET=veryfast
     #   - HLS_SEGMENT_SECONDS=2
     #   - HLS_LIST_SIZE=4
@@ -269,8 +269,8 @@ All settings are available through the in-app **Settings panel** (⚙ button). E
 | `SESSION_SECRET` | *(auto-generated)* | Session signing key — **change this!** |
 | `FFMPEG_FORCE_VIDEO_TRANSCODE` | `false` | Always re-encode video (for HEVC/H.265 sources) |
 | `FFMPEG_TRANSCODE_PRESET` | `veryfast` | H.264 preset: `ultrafast` → `medium` |
-| `FFMPEG_PROBESIZE` | `10000000` | ffmpeg input probe buffer size |
-| `FFMPEG_ANALYZEDURATION` | `10000000` | ffmpeg stream analysis depth |
+| `FFMPEG_PROBESIZE` | `5000000` | ffmpeg input probe limit in bytes |
+| `FFMPEG_ANALYZEDURATION` | `2000000` | ffmpeg stream analysis time in microseconds. A channel starts about one second after this time has passed, so lower is faster; below 1 s detection becomes unreliable |
 | `HLS_SEGMENT_SECONDS` | `2` | HLS segment duration (iOS fallback) |
 | `HLS_LIST_SIZE` | `4` | HLS playlist buffer depth |
 | `PORT` | `2000` | HTTP port the server listens on |

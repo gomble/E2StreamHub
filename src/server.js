@@ -60,6 +60,14 @@ function cfg(key, defaultVal) {
   return defaultVal;
 }
 
+// How much of a stream ffmpeg inspects before it starts delivering video.
+// Receiver streams carry data tracks ffmpeg can never identify, so it always
+// waits the full analyze duration: this value IS the channel start-up delay
+// (measured: 10 s setting → 11 s to first picture, 2 s → 3 s). Below ~1 s the
+// frame rate of interlaced channels was misdetected.
+const DEFAULT_FFMPEG_PROBESIZE = '5000000';        // bytes
+const DEFAULT_FFMPEG_ANALYZEDURATION = '2000000';  // microseconds
+
 let ENIGMA2_HOST = cfg('ENIGMA2_HOST', '192.168.1.100');
 let ENIGMA2_PORT = parseInt(cfg('ENIGMA2_PORT', '80'), 10);
 let ENIGMA2_STREAM_PORT = parseInt(cfg('ENIGMA2_STREAM_PORT', '8001'), 10);
@@ -72,8 +80,8 @@ let APP_PASSWORD = cfg('APP_PASSWORD', 'admin');
 let APP_2FA_SECRET = cfg('APP_2FA_SECRET', '');
 let SESSION_SECRET = cfg('SESSION_SECRET', 'e2streamhub-change-this-secret');
 let FFMPEG_FORCE_VIDEO_TRANSCODE = cfg('FFMPEG_FORCE_VIDEO_TRANSCODE', 'false').toLowerCase() === 'true';
-let FFMPEG_PROBESIZE = cfg('FFMPEG_PROBESIZE', '10000000');
-let FFMPEG_ANALYZEDURATION = cfg('FFMPEG_ANALYZEDURATION', '10000000');
+let FFMPEG_PROBESIZE = cfg('FFMPEG_PROBESIZE', DEFAULT_FFMPEG_PROBESIZE);
+let FFMPEG_ANALYZEDURATION = cfg('FFMPEG_ANALYZEDURATION', DEFAULT_FFMPEG_ANALYZEDURATION);
 let FFMPEG_TRANSCODE_PRESET = cfg('FFMPEG_TRANSCODE_PRESET', 'veryfast');
 let HLS_SEGMENT_SECONDS = parseInt(cfg('HLS_SEGMENT_SECONDS', '2'), 10);
 let HLS_LIST_SIZE = parseInt(cfg('HLS_LIST_SIZE', '4'), 10);
@@ -98,8 +106,8 @@ function applyConfig() {
   APP_PASSWORD = cfg('APP_PASSWORD', 'admin');
   APP_2FA_SECRET = cfg('APP_2FA_SECRET', '');
   FFMPEG_FORCE_VIDEO_TRANSCODE = cfg('FFMPEG_FORCE_VIDEO_TRANSCODE', 'false').toLowerCase() === 'true';
-  FFMPEG_PROBESIZE = cfg('FFMPEG_PROBESIZE', '10000000');
-  FFMPEG_ANALYZEDURATION = cfg('FFMPEG_ANALYZEDURATION', '10000000');
+  FFMPEG_PROBESIZE = cfg('FFMPEG_PROBESIZE', DEFAULT_FFMPEG_PROBESIZE);
+  FFMPEG_ANALYZEDURATION = cfg('FFMPEG_ANALYZEDURATION', DEFAULT_FFMPEG_ANALYZEDURATION);
   FFMPEG_TRANSCODE_PRESET = cfg('FFMPEG_TRANSCODE_PRESET', 'veryfast');
   HLS_SEGMENT_SECONDS = parseInt(cfg('HLS_SEGMENT_SECONDS', '2'), 10);
   HLS_LIST_SIZE = parseInt(cfg('HLS_LIST_SIZE', '4'), 10);
@@ -226,8 +234,8 @@ app.get('/api/setup/defaults', (req, res) => {
     APP_USERNAME:     saved.APP_USERNAME     || 'admin',
     APP_PASSWORD:     saved.APP_PASSWORD     || '',
     FFMPEG_FORCE_VIDEO_TRANSCODE: saved.FFMPEG_FORCE_VIDEO_TRANSCODE || 'false',
-    FFMPEG_PROBESIZE: saved.FFMPEG_PROBESIZE || '10000000',
-    FFMPEG_ANALYZEDURATION: saved.FFMPEG_ANALYZEDURATION || '10000000',
+    FFMPEG_PROBESIZE: saved.FFMPEG_PROBESIZE || DEFAULT_FFMPEG_PROBESIZE,
+    FFMPEG_ANALYZEDURATION: saved.FFMPEG_ANALYZEDURATION || DEFAULT_FFMPEG_ANALYZEDURATION,
     FFMPEG_TRANSCODE_PRESET: saved.FFMPEG_TRANSCODE_PRESET || 'veryfast',
   });
 });

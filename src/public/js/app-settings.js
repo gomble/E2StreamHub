@@ -46,8 +46,8 @@
       document.getElementById('asEnigmaPwd').value   = data.ENIGMA2_PASSWORD || '';
       document.getElementById('asStreamAuth').checked = data.ENIGMA2_STREAM_AUTH === 'true';
       document.getElementById('asTranscode').checked  = data.FFMPEG_FORCE_VIDEO_TRANSCODE === 'true';
-      document.getElementById('asProbesize').value    = Math.round((parseInt(data.FFMPEG_PROBESIZE, 10) || 10000000) / 1000000);
-      document.getElementById('asAnalyze').value      = Math.round((parseInt(data.FFMPEG_ANALYZEDURATION, 10) || 10000000) / 1000000);
+      document.getElementById('asProbesize').value    = Math.round((parseInt(data.FFMPEG_PROBESIZE, 10) || 5000000) / 1000000);
+      document.getElementById('asAnalyze').value      = Math.round((parseInt(data.FFMPEG_ANALYZEDURATION, 10) || 2000000) / 1000000);
       document.getElementById('asPreset').value       = data.FFMPEG_TRANSCODE_PRESET || 'ultrafast';
       document.getElementById('asHlsSeg').value       = data.HLS_SEGMENT_SECONDS || '';
       document.getElementById('asHlsList').value      = data.HLS_LIST_SIZE || '';
