@@ -501,7 +501,7 @@ function buildSourceUrl(sRef) {
   return `http://${ENIGMA2_HOST}:${ENIGMA2_STREAM_PORT}/${encoded}`;
 }
 
-function buildHlsArgs(sourceUrl, programNum, outPlaylist) {
+function buildHlsArgs(sourceUrl, programNum, outPlaylist, isIptv) {
   const args = [
     '-hide_banner',
     '-loglevel', 'warning',
@@ -510,7 +510,7 @@ function buildHlsArgs(sourceUrl, programNum, outPlaylist) {
     '-max_error_rate', '1.0',      // tolerate all decode errors; never crash on corrupt stream
     '-probesize', FFMPEG_PROBESIZE,
     '-analyzeduration', FFMPEG_ANALYZEDURATION,
-    '-scan_all_pmts', '1',
+    ...mpegTsInputArgs(isIptv),
     '-i', sourceUrl,
     '-ignore_unknown',             // suppress unknown private-data stream warnings
   ];
@@ -1360,7 +1360,9 @@ app.post('/hls/start', requireAuth, async (req, res) => {
 
     const decodedSRef = decodeURIComponent(sRef);
     const isRec = isRecordingSRef(decodedSRef);
-    const iptvUrl = extractIptvUrl(decodedSRef);
+    // From the reference as sent: decoding it first would turn the encoded
+    // colons of the URL into field separators.
+    const iptvUrl = extractIptvUrl(sRef);
     const sessionId = crypto.randomUUID();
     fs.mkdirSync(hlsRootDir, { recursive: true });
     const sessionDir = path.join(hlsRootDir, sessionId);
@@ -1387,7 +1389,7 @@ app.post('/hls/start', requireAuth, async (req, res) => {
       sourceUrl = buildSourceUrl(decodedSRef);
     }
 
-    const ffArgs = buildHlsArgs(sourceUrl, programNum, playlistPath);
+    const ffArgs = buildHlsArgs(sourceUrl, programNum, playlistPath, Boolean(iptvUrl));
     console.log(`hls start: ${decodedSRef} program=${programNum} iptv=${!!iptvUrl} session=${sessionId}`);
 
     const ff = spawn('ffmpeg', ffArgs);
@@ -1486,27 +1488,9 @@ app.get('/hls/:sessionId/:file', requireAuth, (req, res) => {
 //     selection done server-side. Proxy it directly (no ffmpeg needed).
 //  3. Fall back to ffmpeg extracting the program from the raw MPTS on port 8001.
 
-// Extract the direct stream URL embedded in an IPTV sRef (type 5001/5002).
-// sRef format: "5002:0:1:0:SID:TID:0:0:0:0:http://host/path:Channel Name"
-// Split on ':' gives [..., 'http', '//host/path', 'Channel Name']
-// so the URL is parts[10] + ':' + parts[11].
-// The scheme may also be percent-encoded as 'http%3a' or 'https%3a'.
-function extractIptvUrl(sRef) {
-  // Fully decode the sRef first — it may arrive double-encoded (e.g. http%3a → http:)
-  let decoded;
-  try { decoded = decodeURIComponent(sRef); } catch { decoded = sRef; }
-  const parts = decoded.split(':');
-  const type = parseInt(parts[0], 10);
-  if (type !== 5001 && type !== 5002) return null;
-  // parts[10] = 'http' or 'https', parts[11] = '//host/path'
-  if (parts.length > 11) {
-    const scheme = parts[10].toLowerCase().replace(/%3a$/, '');
-    if (scheme === 'http' || scheme === 'https') {
-      return scheme + ':' + parts[11];
-    }
-  }
-  return null;
-}
+// IPTV entries carry their own stream URL inside the service reference; the
+// receiver is not involved in playing them (see lib/iptv.js).
+const { extractIptvUrl, mpegTsInputArgs } = require('./lib/iptv');
 
 async function resolveSptsUrl(sRef) {
   try {
@@ -1808,7 +1792,7 @@ app.get('/stream-fmp4', requireAuth, async (req, res) => {
     '-max_error_rate', '1.0',
     '-probesize', FFMPEG_PROBESIZE,
     '-analyzeduration', FFMPEG_ANALYZEDURATION,
-    '-scan_all_pmts', '1',
+    ...mpegTsInputArgs(Boolean(iptvUrl)),
   ];
   // Survive the receiver briefly dropping the HTTP connection (zapping on the
   // box, CI descrambler hiccup, Wi-Fi glitch) instead of exiting the process.
