@@ -36,9 +36,19 @@ const _origLog = console.log.bind(console);
 const _origWarn = console.warn.bind(console);
 const _origError = console.error.bind(console);
 
-console.log   = (...args) => { _origLog(...args);   broadcastLog('info',  args); };
-console.warn  = (...args) => { _origWarn(...args);   broadcastLog('warn',  args); };
-console.error = (...args) => { _origError(...args);  broadcastLog('error', args); };
+const { redactLogArg } = require('./lib/redact');
+
+// Every log line goes through here, so this is the single place that keeps
+// receiver credentials (embedded in stream URLs) out of stdout and the browser.
+function logSafely(write, level, args) {
+  const safeArgs = args.map(redactLogArg);
+  write(...safeArgs);
+  broadcastLog(level, safeArgs);
+}
+
+console.log   = (...args) => logSafely(_origLog,   'info',  args);
+console.warn  = (...args) => logSafely(_origWarn,  'warn',  args);
+console.error = (...args) => logSafely(_origError, 'error', args);
 
 // ─── Config persistence (ENV > config.json > default) ────────────────────────
 const CONFIG_DIR = path.join(__dirname, '..', 'data');
