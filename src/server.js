@@ -2062,6 +2062,15 @@ app.get('/api/version', (req, res) => {
   res.json({ version: APP_VERSION });
 });
 
+// ─── Health check ───────────────────────────────────────────────────────────
+// Liveness for the container runtime: the process is up and serving requests.
+// Deliberately says nothing about the receiver — a receiver in deep standby
+// must not get the container restarted.
+app.get('/healthz', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ status: 'ok' });
+});
+
 // ─── Static files & SPA fallback ─────────────────────────────────────────────
 
 app.use(express.static(path.join(__dirname, 'public')));
