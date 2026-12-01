@@ -565,8 +565,11 @@ const TRANSPARENT_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIABQ' +
   'AABjkB6QAAAABJRU5ErkJggg==', 'base64');
 
-// In-memory set of sRefs that 404'd on the receiver (reset on server restart)
+const { createLimiter } = require('./lib/limiter');
+
+// In-memory set of picon names that 404'd on the receiver (reset on server restart)
 const _piconMissing = new Set();
+const limitPiconLookup = createLimiter(4);
 
 // Proxy picon images from the receiver (avoids CORS + auth issues in browser)
 app.get('/picon/:sref', requireAuth, async (req, res) => {
@@ -576,61 +579,44 @@ app.get('/picon/:sref', requireAuth, async (req, res) => {
     res.end(TRANSPARENT_PNG);
   };
 
+  let piconName;
   try {
-    const raw = decodeURIComponent(req.params.sref);
+    // The picon file name is derived from the first 10 fields only, so that is
+    // also the key for the "known missing" set — whatever URL or label follows.
+    piconName = sRefToPiconName(decodeURIComponent(req.params.sref));
+  } catch {
+    return sendEmpty(); // malformed percent-encoding
+  }
+  if (_piconMissing.has(piconName)) return sendEmpty();
 
-    // For IPTV sRefs (5001/5002) strip the embedded URL and channel name —
-    // picons are stored using only the first 10 colon-separated fields.
-    const parts = raw.split(':');
-    const firstType = parseInt(parts[0], 10);
-    let sRefOnly;
-    if (firstType === 5001 || firstType === 5002) {
-      sRefOnly = parts.slice(0, 10).join(':');
-    } else {
-      // Strip embedded label (sRef may have "::Channel Name" appended)
-      sRefOnly = raw.split('::')[0].replace(/:+$/, '');
-    }
-
-    // Skip sRefs we already know are missing
-    if (_piconMissing.has(sRefOnly)) return sendEmpty();
-
-    const name = sRefToPiconName(sRefOnly);
-    const url  = `${enigmaBase}/picon/${name}.png`;
-    const config = { responseType: 'stream', timeout: 5000 };
-    if (enigmaAuth) config.auth = enigmaAuth;
-
-    const response = await axios.get(url, config);
+  const sendPicon = upstream => {
     res.set('Content-Type', 'image/png');
     res.set('Cache-Control', 'public, max-age=86400');
-    response.data.pipe(res);
-  } catch {
-    // Fallback: try reading the picon from the detected picon directory via file API
-    try {
-      const raw = decodeURIComponent(req.params.sref);
-      const parts = raw.split(':');
-      const firstType = parseInt(parts[0], 10);
-      let sRefOnly;
-      if (firstType === 5001 || firstType === 5002) {
-        sRefOnly = parts.slice(0, 10).join(':');
-      } else {
-        sRefOnly = raw.split('::')[0].replace(/:+$/, '');
-      }
-      const piconDir = await detectPiconDir();
-      const filename = sRefToPiconName(sRefOnly) + '.png';
-      const remotePath = `${piconDir.replace(/\/$/, '')}/${filename}`;
-      const fileConfig = { params: { file: remotePath }, responseType: 'stream', timeout: 5000 };
-      if (enigmaAuth) fileConfig.auth = enigmaAuth;
-      const fileRes = await axios.get(`${enigmaBase}/file`, fileConfig);
-      res.set('Content-Type', 'image/png');
-      res.set('Cache-Control', 'public, max-age=86400');
-      fileRes.data.pipe(res);
-    } catch {
+    upstream.data.pipe(res);
+  };
+  const receiverGet = (url, params) => {
+    const config = { params, responseType: 'stream', timeout: 5000 };
+    if (enigmaAuth) config.auth = enigmaAuth;
+    return axios.get(url, config);
+  };
+
+  // A channel list asks for dozens of picons at once and most IPTV channels
+  // have none (two receiver lookups each), so the lookups are queued.
+  try {
+    await limitPiconLookup(async () => {
+      if (_piconMissing.has(piconName)) return sendEmpty(); // learned while queued
       try {
-        const raw = decodeURIComponent(req.params.sref);
-        _piconMissing.add(raw.split('::')[0].replace(/:+$/, ''));
-      } catch { /* ignore */ }
-      sendEmpty();
-    }
+        sendPicon(await receiverGet(`${enigmaBase}/picon/${piconName}.png`));
+      } catch {
+        // Fallback: read it from the detected picon directory via the file API
+        const piconDir = await detectPiconDir();
+        const remotePath = `${piconDir.replace(/\/$/, '')}/${piconName}.png`;
+        sendPicon(await receiverGet(`${enigmaBase}/file`, { file: remotePath }));
+      }
+    });
+  } catch {
+    _piconMissing.add(piconName);
+    sendEmpty();
   }
 });
 
@@ -1203,7 +1189,8 @@ app.get('/api/remotecontrol', requireAuth, async (req, res) => {
 
 app.get('/api/getallservices', requireAuth, async (req, res) => {
   try {
-    const data = await enigmaGet('/api/getallservices');
+    // Several MB on receivers with many bouquets — cache like the single lists
+    const data = await enigmaCached('/api/getallservices', {}, 120000);
     res.json(data);
   } catch (err) {
     res.status(502).json({ error: err.message });
