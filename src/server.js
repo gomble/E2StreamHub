@@ -1668,14 +1668,13 @@ app.get('/stream', requireAuth, async (req, res) => {
 // No files on disk, no session management — the browser consumes it via MSE.
 // Supported on all modern browsers including iOS Safari 13+ (MSE).
 
-// Settle chain for fMP4 streams.
-// Each request waits for the previous one's kill+settle to complete before
-// spawning its own ffmpeg. This prevents the receiver's stream port from being
-// held by the old process when the new connection arrives.
-// resolveMySettle() is called only AFTER registering the new process in the Map
-// so that a concurrent request always sees — and can kill — the latest process.
-let fmp4LastSettle = Promise.resolve();
-const activeFmp4Streams = new Map(); // sRef -> ChildProcess
+// One live fMP4 stream per viewer (an open page). A viewer's new request first
+// stops that viewer's previous ffmpeg, so the receiver can free the tuner
+// before the next stream asks for one; other viewers are left alone. Whether a
+// further viewer gets a picture then depends on the receiver having a free
+// tuner (IPTV channels need none).
+const { createStreamSlots, viewerKey } = require('./lib/stream-slots');
+const fmp4Slots = createStreamSlots();
 
 // ffmpeg refuses to start on an unknown option, so only pass the HTTP
 // reconnect flags when this build actually knows them (ffmpeg ≥ 4.3).
@@ -1732,35 +1731,19 @@ app.get('/stream-fmp4', requireAuth, async (req, res) => {
   const sRef = req.query.sRef || '';
   if (!sRef) return res.status(400).json({ error: 'Missing service reference' });
 
-  // Insert ourselves into the settle chain.
-  let resolveMySettle;
-  const mySettle = new Promise(r => { resolveMySettle = r; });
-  const prevSettle = fmp4LastSettle;
-  fmp4LastSettle = mySettle;
-
-  // Wait for the previous request's kill+settle to finish.
-  await prevSettle;
-
-  // Bail early if the client navigated away while waiting.
-  if (req.socket.destroyed) { resolveMySettle(); return; }
-
-  // Kill every active fMP4 process (there should only ever be one).
-  // Guard against the 'close' event having already fired before we register the
-  // listener — if it has, exitCode/signalCode are non-null and we resolve immediately.
-  // Without this check the settle chain would deadlock and block all future streams.
-  let killed = false;
-  for (const [key, ff] of [...activeFmp4Streams.entries()]) {
-    ff.kill('SIGTERM');
-    activeFmp4Streams.delete(key);
-    await new Promise(r => {
-      if (ff.exitCode !== null || ff.signalCode !== null) { r(); return; }
-      const guard = setTimeout(r, 3000); // safety net — never block longer than 3 s
-      ff.once('close', () => { clearTimeout(guard); r(); });
-    });
-    killed = true;
+  // Waits for this viewer's earlier request and stops the stream it left running.
+  const slot = await fmp4Slots.claim(viewerKey(req.sessionID, req.query.client));
+  try {
+    await streamFmp4(req, res, sRef, slot);
+  } finally {
+    // Without this the viewer's next request would wait forever.
+    slot.release();
   }
-  // Give the receiver time to close its HTTP connection before we reconnect.
-  if (killed) await new Promise(r => setTimeout(r, 300));
+});
+
+async function streamFmp4(req, res, sRef, slot) {
+  // Bail early if the client navigated away while waiting.
+  if (req.socket.destroyed) return;
 
   const isRecording = isRecordingSRef(sRef);
   const iptvUrl = extractIptvUrl(sRef);
@@ -1790,7 +1773,6 @@ app.get('/stream-fmp4', requireAuth, async (req, res) => {
       }
     }
   } catch (err) {
-    resolveMySettle();
     return res.status(502).json({ error: 'Failed to resolve stream URL' });
   }
 
@@ -1844,13 +1826,9 @@ app.get('/stream-fmp4', requireAuth, async (req, res) => {
   let clientGone = false;
   req.on('close', () => { clientGone = true; });
 
-  let settleResolved = false;
   const MAX_RETRIES = 4;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    if (clientGone || res.writableEnded) {
-      if (!settleResolved) { settleResolved = true; resolveMySettle(); }
-      break;
-    }
+    if (clientGone || res.writableEnded) break;
 
     if (attempt > 0) {
       const delay = attempt * 500; // 500, 1000, 1500, 2000 ms
@@ -1860,8 +1838,7 @@ app.get('/stream-fmp4', requireAuth, async (req, res) => {
     }
 
     const ff = spawn('ffmpeg', ffArgs);
-    activeFmp4Streams.set(sRef, ff);
-    if (!settleResolved) { settleResolved = true; resolveMySettle(); } // Unblock next queued request
+    slot.attach(ff); // from here on this viewer's next request can stop it
 
     ff.stdout.pipe(res, { end: false });
 
@@ -1880,7 +1857,7 @@ app.get('/stream-fmp4', requireAuth, async (req, res) => {
       req.once('close', () => ff.kill('SIGTERM'));
     });
 
-    activeFmp4Streams.delete(sRef);
+    slot.detach(ff);
 
     // Exit 255 = SIGTERM (normal stop by client or channel switch) → don't retry
     if (exitCode === 255 || clientGone || res.writableEnded) break;
@@ -1899,7 +1876,7 @@ app.get('/stream-fmp4', requireAuth, async (req, res) => {
   }
 
   if (!res.writableEnded) res.end();
-});
+}
 
 // ─── Live log SSE endpoint ───────────────────────────────────────────────────
 app.get('/api/logs', requireAuth, (req, res) => {
