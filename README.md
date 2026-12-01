@@ -268,6 +268,7 @@ All settings are available through the in-app **Settings panel** (⚙ button). E
 | `APP_PASSWORD` | `admin` | E2StreamHub login password — **change this!** |
 | `SESSION_SECRET` | *(auto-generated)* | Session signing key — **change this!** |
 | `FFMPEG_FORCE_VIDEO_TRANSCODE` | `false` | Always re-encode video (for HEVC/H.265 sources) |
+| `FFMPEG_DEINTERLACE` | `true` | Deinterlace interlaced broadcasts (1080i/576i) before encoding; set `false` to save CPU |
 | `FFMPEG_TRANSCODE_PRESET` | `veryfast` | H.264 preset: `ultrafast` → `medium` |
 | `FFMPEG_PROBESIZE` | `10000000` | ffmpeg input probe buffer size |
 | `FFMPEG_ANALYZEDURATION` | `10000000` | ffmpeg stream analysis depth |
